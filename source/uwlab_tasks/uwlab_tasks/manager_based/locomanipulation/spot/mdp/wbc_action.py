@@ -68,7 +68,7 @@ class WholeBodyAction(ActionTerm):
         (model,) = glob.glob(os.path.join(cfg.policy_dir, "*.onnx"))
         with open(os.path.join(cfg.policy_dir, "policy.yaml")) as file:
             contract = yaml.safe_load(file)
-        assert contract["contract_version"] == 3
+        assert contract["contract_version"] in (3, 4)
         period = contract["control"]["period_s"]
         assert math.isclose(period, cfg.controller_decimation * env.physics_dt)
         assert env.cfg.decimation % cfg.controller_decimation == 0

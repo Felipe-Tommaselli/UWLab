@@ -19,7 +19,7 @@ class WholeBodyActionCfg(ActionTermCfg):
     class_type: type[ActionTerm] | str = "{DIR}.wbc_action:WholeBodyAction"
 
     policy_dir: str = MISSING
-    """Directory with the controller's single ONNX file and its ``policy.yaml`` (contract version 3)."""
+    """Directory with the controller's single ONNX file and its ``policy.yaml`` (contract version 3 or 4)."""
 
     controller_decimation: int = MISSING
     """Physics steps per controller step. The controller must run at its trained period."""
