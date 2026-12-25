@@ -9,6 +9,8 @@ Added
 
 * Added ``UW-Reach-Arm-Spot-v0``, where Spot walks and reaches a point in the world by commanding a frozen
   whole-body controller at 10 Hz.
+* Added ``UW-Rod-Insert-Arm-Spot-v0``, where Spot walks to a socket and inserts a held rod. It uses success-guided
+  sampling over start states that include the memory of the whole-body controller.
 
 0.14.1 (2026-12-17)
 ~~~~~~~~~~~~~~~~~~~

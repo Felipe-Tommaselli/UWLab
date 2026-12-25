@@ -39,3 +39,11 @@ class SpotReachPPORunnerCfg(RslRlOnPolicyRunnerCfg):
         desired_kl=0.01,
         max_grad_norm=1.0,
     )
+
+
+@configclass
+class SpotInsertPPORunnerCfg(SpotReachPPORunnerCfg):
+    max_iterations = 1000
+    save_interval = 100
+    experiment_name = "spot_insert"
+    wandb_project = "spot_insert"

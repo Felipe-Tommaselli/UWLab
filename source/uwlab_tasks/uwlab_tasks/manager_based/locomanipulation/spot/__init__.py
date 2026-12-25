@@ -22,6 +22,26 @@ gym.register(
 )
 
 gym.register(
+    id="UW-Rod-Insert-Arm-Spot-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.insert_env_cfg:SpotInsertEnvCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:SpotInsertPPORunnerCfg",
+    },
+)
+
+gym.register(
+    id="UW-Rod-Insert-Arm-Spot-Play-v0",
+    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    disable_env_checker=True,
+    kwargs={
+        "env_cfg_entry_point": f"{__name__}.insert_env_cfg:SpotInsertEnvCfg_PLAY",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:SpotInsertPPORunnerCfg",
+    },
+)
+
+gym.register(
     id="UW-Reach-Arm-Spot-Play-v0",
     entry_point="isaaclab.envs:ManagerBasedRLEnv",
     disable_env_checker=True,

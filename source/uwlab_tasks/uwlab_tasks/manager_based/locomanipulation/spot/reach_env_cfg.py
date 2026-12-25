@@ -68,19 +68,19 @@ SPOT_WBC_CFG.actuators["spot_arm"] = ImplicitActuatorCfg(
 
 @configclass
 class PhysicsCfg(PresetCfg):
+    # Contacts as stiff as in the controller's training. Softer ones let the feet creep until a standing robot falls.
     newton_mjwarp = NewtonCfg(
         solver_cfg=MJWarpSolverCfg(
-            njmax=130,
-            nconmax=40,
-            # Softer friction lets the feet creep, and a standing robot turns and falls
-            cone="elliptic",
+            njmax=260,
+            nconmax=64,
+            cone="pyramidal",
             impratio=10,
             integrator="implicitfast",
             use_mujoco_contacts=False,
         ),
         collision_cfg=NewtonCollisionPipelineCfg(max_triangle_pairs=2_500_000),
         num_substeps=1,
-        default_shape_cfg=NewtonShapeCfg(margin=0.01),
+        default_shape_cfg=NewtonShapeCfg(ke=5.0e4, kd=5.0e2, mu=0.75),
     )
     ovphysx = OvPhysxCfg(gpu_max_rigid_patch_count=10 * 2**15)
     default = newton_mjwarp

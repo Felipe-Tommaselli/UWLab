@@ -36,6 +36,9 @@ class WholeBodyActionCfg(ActionTermCfg):
     max_ee_speed: float = 0.12
     """Gripper goal speed (m/s) per axis commanded by a unit action."""
 
+    max_ee_turn_rate: float = 0.0
+    """Gripper goal angular speed (rad/s) per axis commanded by a unit action. Zero fixes the orientation."""
+
     ee_lower: tuple[float, float, float] = (0.51, -0.4, 0.0)
     """Lower corner of the gripper goal box in the task frame, inside the controller's trained goals."""
 
