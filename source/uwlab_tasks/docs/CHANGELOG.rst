@@ -1,6 +1,15 @@
 Changelog
 ---------
 
+0.15.0 (2026-12-24)
+~~~~~~~~~~~~~~~~~~~
+
+Added
+^^^^^
+
+* Added ``UW-Reach-Arm-Spot-v0``, where Spot walks and reaches a point in the world by commanding a frozen
+  whole-body controller at 10 Hz.
+
 0.14.1 (2026-12-17)
 ~~~~~~~~~~~~~~~~~~~
 
