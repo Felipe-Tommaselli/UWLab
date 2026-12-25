@@ -9,14 +9,19 @@ import argparse
 import sys
 
 from isaaclab.app import add_launcher_args, launch_simulation
+from isaaclab_rl.entrypoints.common import (
+    add_video_args,
+    apply_video_recording,
+    pre_launch_video_config,
+    video_playback_steps,
+)
 
 # local imports
 import cli_args  # isort: skip
 
 # add argparse arguments
 parser = argparse.ArgumentParser(description="Train an RL agent with RSL-RL.")
-parser.add_argument("--video", action="store_true", default=False, help="Record videos during training.")
-parser.add_argument("--video_length", type=int, default=200, help="Length of the recorded video (in steps).")
+add_video_args(parser, action="playback")
 parser.add_argument(
     "--enable_cameras", action="store_true", default=False, help="Enable camera rendering for vision policies."
 )
@@ -41,9 +46,6 @@ cli_args.add_rsl_rl_args(parser)
 add_launcher_args(parser)
 # parse the arguments
 args_cli, hydra_args = parser.parse_known_args()
-# always enable cameras to record video
-if args_cli.video:
-    args_cli.enable_cameras = True
 
 # clear out sys.argv for Hydra
 sys.argv = [sys.argv[0]] + hydra_args
@@ -64,7 +66,6 @@ from isaaclab.envs import (
     multi_agent_to_single_agent,
 )
 from isaaclab.utils.assets import retrieve_file_path
-from isaaclab.utils.dict import print_dict
 
 from isaaclab_rl.rsl_rl import RslRlBaseRunnerCfg, RslRlVecEnvWrapper
 
@@ -119,29 +120,19 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
     env_cfg.log_dir = log_dir
 
     # Launch only the simulation backends this configuration needs (Kit is not required for Newton).
+    pre_launch_video_config(env_cfg, args_cli)
     with launch_simulation(env_cfg, args_cli):
+        apply_video_recording(env_cfg, log_dir, args_cli, subdir="play", checkpoint_path=resume_path)
         _play(env_cfg, agent_cfg, resume_path, log_dir)
 
 
 def _play(env_cfg, agent_cfg, resume_path, log_dir):
     # create isaac environment
-    env = gym.make(args_cli.task, cfg=env_cfg, render_mode="rgb_array" if args_cli.video else None)
+    env = gym.make(args_cli.task, cfg=env_cfg)
 
     # convert to single-agent instance if required by the RL algorithm
     if isinstance(env.unwrapped, DirectMARLEnv):
         env = multi_agent_to_single_agent(env)
-
-    # wrap for video recording
-    if args_cli.video:
-        video_kwargs = {
-            "video_folder": os.path.join(log_dir, "videos", "play"),
-            "step_trigger": lambda step: step == 0,
-            "video_length": args_cli.video_length,
-            "disable_logger": True,
-        }
-        print("[INFO] Recording videos during training.")
-        print_dict(video_kwargs, nesting=4)
-        env = gym.wrappers.RecordVideo(env, **video_kwargs)
 
     # wrap around environment for rsl-rl
     env = RslRlVecEnvWrapper(env, clip_actions=agent_cfg.clip_actions)
@@ -171,6 +162,7 @@ def _play(env_cfg, agent_cfg, resume_path, log_dir):
     # reset environment
     obs = env.get_observations()
     timestep = 0
+    video_steps = video_playback_steps(args_cli, env_cfg)
     # simulate environment until Ctrl+C (or until one video clip is recorded)
     with contextlib.suppress(KeyboardInterrupt):
         while True:
@@ -183,11 +175,9 @@ def _play(env_cfg, agent_cfg, resume_path, log_dir):
                 obs, _, dones, _ = env.step(actions)
                 # reset recurrent states for episodes that have terminated
                 policy.reset(dones)
-            if args_cli.video:
-                timestep += 1
-                # Exit the play loop after recording one video
-                if timestep == args_cli.video_length:
-                    break
+            timestep += 1
+            if timestep == video_steps:
+                break
 
             # time delay for real-time evaluation
             sleep_time = dt - (time.time() - start_time)
