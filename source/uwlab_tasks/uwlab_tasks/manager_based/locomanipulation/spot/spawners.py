@@ -19,7 +19,7 @@ ROD_LENGTH = 0.12
 ROD_TIP = (0.32, 0.0, 0.0)
 """Tip of the rod in the frame of the wrist link, which it extends forward."""
 
-HOLE_WIDTH = 0.03
+HOLE_WIDTH = 0.02
 SOCKET_WIDTH = 0.10
 SOCKET_DEPTH = 0.05
 

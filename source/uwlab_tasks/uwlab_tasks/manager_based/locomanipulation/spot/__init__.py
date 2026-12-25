@@ -23,7 +23,7 @@ gym.register(
 
 gym.register(
     id="UW-Rod-Insert-Arm-Spot-v0",
-    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    entry_point="uwlab_tasks.manager_based.manipulation.newton_env:AssemblyNewtonEnv",
     disable_env_checker=True,
     kwargs={
         "env_cfg_entry_point": f"{__name__}.insert_env_cfg:SpotInsertEnvCfg",
@@ -33,7 +33,7 @@ gym.register(
 
 gym.register(
     id="UW-Rod-Insert-Arm-Spot-Play-v0",
-    entry_point="isaaclab.envs:ManagerBasedRLEnv",
+    entry_point="uwlab_tasks.manager_based.manipulation.newton_env:AssemblyNewtonEnv",
     disable_env_checker=True,
     kwargs={
         "env_cfg_entry_point": f"{__name__}.insert_env_cfg:SpotInsertEnvCfg_PLAY",

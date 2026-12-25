@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from isaaclab.managers import SceneEntityCfg
 
-from ..spawners import HOLE_WIDTH
+from ..spawners import HOLE_WIDTH, SOCKET_DEPTH
 from .observations import rod_tip_in_socket
 
 if TYPE_CHECKING:
@@ -24,4 +24,5 @@ def rod_inserted(
 ) -> torch.Tensor:
     """Terminate when the tip of the held rod is inside the hole, below its rim by the given depth."""
     tip = rod_tip_in_socket(env, rod_cfg)
-    return (tip[:, :2].abs().amax(dim=1) < HOLE_WIDTH / 2) & (tip[:, 2] < -depth)
+    inside = tip[:, :2].abs().amax(dim=1) < HOLE_WIDTH / 2
+    return inside & (tip[:, 2] < -depth) & (tip[:, 2] > -SOCKET_DEPTH)

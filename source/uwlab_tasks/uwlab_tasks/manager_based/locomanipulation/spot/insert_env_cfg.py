@@ -14,6 +14,7 @@ from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.utils import configclass
 from isaaclab.utils.noise import UniformNoiseCfg as Unoise
 
+from uwlab_tasks.manager_based.manipulation.newton_safety import solver_blowup
 from uwlab_tasks.manager_based.manipulation.nist.mdp.events import reset_strategy_chooser
 
 from . import mdp
@@ -93,12 +94,15 @@ class RewardsCfg:
     approach = RewTerm(func=mdp.rod_distance_tanh, weight=0.5, params={"std": 1.0, "rod_cfg": _rod()})
     align = RewTerm(func=mdp.rod_distance_tanh, weight=0.5, params={"std": 0.05, "rod_cfg": _rod()})
     action_rate = RewTerm(func=mdp.action_rate_l2, weight=-0.02)
-    fail = RewTerm(func=mdp.is_terminated_term, weight=-50.0, params={"term_keys": ["tipped", "collapsed"]})
+    fail = RewTerm(
+        func=mdp.is_terminated_term, weight=-50.0, params={"term_keys": ["solver_blowup", "tipped", "collapsed"]}
+    )
 
 
 @configclass
 class InsertTerminationsCfg(TerminationsCfg):
-    success = DoneTerm(func=mdp.rod_inserted, params={"depth": 0.025, "rod_cfg": _rod()})
+    solver_blowup = DoneTerm(func=solver_blowup)
+    success = DoneTerm(func=mdp.rod_inserted, params={"depth": 0.04, "rod_cfg": _rod()})
 
 
 @configclass
@@ -115,7 +119,7 @@ class InsertEventCfg(EventCfg):
                 mode="reset",
                 params={
                     "strategies": {
-                        "inserted": _place((0.0, 0.005), (-0.02, -0.005)),
+                        "inserted": _place((0.0, 0.001), (-0.035, -0.005)),
                         "above": _place((0.0, 0.03), (0.005, 0.06)),
                         "near": _place((0.03, 0.35), (0.02, 0.25)),
                         "far": _place((0.8, 2.0), (-0.2, 0.3)),
@@ -133,7 +137,7 @@ class InsertEventCfg(EventCfg):
             "reset_assets": ["robot", "socket"],
             "buffer_size": 8192,
             "ee_goal_box": ((0.51, -0.4, 0.0), (0.77, 0.4, 0.39)),
-            "ee_euler_range": ((-0.1, 1.47, -0.7), (0.1, 1.67, 0.7)),
+            "ee_euler_range": ((-0.05, 1.52, -0.7), (0.05, 1.62, 0.7)),
             "level_fraction": 0.25,
             "settle_time_s": 6.0,
             "placements": 4,
@@ -154,6 +158,11 @@ class SpotInsertEnvCfg(SpotReachEnvCfg):
     rewards: RewardsCfg = RewardsCfg()
     terminations: InsertTerminationsCfg = InsertTerminationsCfg()
     events: InsertEventCfg = InsertEventCfg()
+
+    # AssemblyNewtonEnv: a rod jammed in the hole can still blow up the solver, which then resets
+    physics_collision_asset_names: tuple[str, ...] = ()
+    physics_failure_reward_rate: float = -50.0
+    physics_internal_velocity_clamp: bool = True
 
     def __post_init__(self):
         super().__post_init__()

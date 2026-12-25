@@ -102,7 +102,7 @@ class SpotReachSceneCfg(InteractiveSceneCfg):
 class ActionsCfg:
     wbc = mdp.WholeBodyActionCfg(
         asset_name="robot",
-        policy_dir="../spot-wbc/policies/golden",
+        policy_dir="../spot-wbc/policies/wrist",
         controller_decimation=4,
     )
 
