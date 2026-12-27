@@ -166,12 +166,12 @@ class TerminationsCfg:
 @configclass
 class EventCfg:
     payload = EventTerm(
-        func=mdp.randomize_rigid_body_mass,
+        func=mdp.add_rear_payload,
         mode="startup",
         params={
             "asset_cfg": SceneEntityCfg("robot", body_names="body"),
-            "mass_distribution_params": (0.0, 5.0),
-            "operation": "add",
+            "mass_range": (0.0, 5.0),
+            "offset": (-0.30, 0.0, 0.125),
         },
     )
     reset_base = EventTerm(

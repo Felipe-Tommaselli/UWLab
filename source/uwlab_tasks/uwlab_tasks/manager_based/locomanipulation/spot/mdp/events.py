@@ -21,6 +21,34 @@ if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedEnv, ManagerBasedRLEnv
 
 
+def add_rear_payload(
+    env: ManagerBasedEnv,
+    env_ids: torch.Tensor | None,
+    mass_range: tuple[float, float],
+    offset: tuple[float, float, float],
+    asset_cfg: SceneEntityCfg,
+):
+    """Add a point mass at the harness mount once at startup."""
+    robot = env.scene[asset_cfg.name]
+    bodies = asset_cfg.body_ids
+    rows = slice(None) if env_ids is None else env_ids[:, None]
+    mass = robot.data.body_mass.torch[rows, bodies]
+    com = robot.data.body_com_pose_b.torch[rows, bodies]
+    inertia = robot.data.body_inertia.torch[rows, bodies]
+    load = torch.empty_like(mass).uniform_(*mass_range)
+    total = mass + load
+    delta = com.new_tensor(offset) - com[..., :3]
+    com[..., :3] += (load / total).unsqueeze(-1) * delta
+
+    # Parallel-axis theorem about the combined center of mass.
+    outer = delta.unsqueeze(-1) * delta.unsqueeze(-2)
+    shift = delta.square().sum(-1, keepdim=True).unsqueeze(-1) * torch.eye(3, device=env.device) - outer
+    inertia += (mass * load / total).unsqueeze(-1) * shift.flatten(-2)
+    robot.set_masses_index(masses=total, body_ids=bodies, env_ids=env_ids)
+    robot.set_coms_index(coms=com, body_ids=bodies, env_ids=env_ids)
+    robot.set_inertias_index(inertias=inertia, body_ids=bodies, env_ids=env_ids)
+
+
 def reset_joints_to_poses(
     env: ManagerBasedEnv,
     env_ids: torch.Tensor | slice,
