@@ -5,29 +5,47 @@
 
 from __future__ import annotations
 
-import glob
 import math
 import os
 import torch
 import yaml
 from collections.abc import Sequence
+from dataclasses import MISSING
 from typing import TYPE_CHECKING
 
 import isaaclab.utils.math as math_utils
 import onnx
-from isaaclab.managers import ActionTerm
+from isaaclab.managers import ActionTerm, ActionTermCfg
+from isaaclab.utils import configclass
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedEnv
 
-    from .wbc_action_cfg import WholeBodyActionCfg
+
+@configclass
+class WholeBodyActionCfg(ActionTermCfg):
+    """Velocity limits and workspace for the frozen Faster controller."""
+
+    class_type: type[ActionTerm] | str = "{DIR}.wbc_action:WholeBodyAction"
+    policy_dir: str = MISSING
+    """Directory containing policy.yaml and the ONNX model it names (contract v3 or v4)."""
+    controller_decimation: int = MISSING
+    """Physics steps per controller step."""
+    max_velocity: tuple[float, float, float] = (0.5, 0.3, 0.5)
+    """Base x and y speed (m/s) and yaw rate (rad/s)."""
+    velocity_deadband: float = 0.1
+    """Smaller base commands become zero so the controller stands still."""
+    max_ee_speed: float = 0.12
+    """Gripper goal speed per axis (m/s)."""
+    max_ee_turn_rate: float = 0.0
+    """Gripper angular speed per axis (rad/s). Zero fixes the orientation."""
+    ee_lower: tuple[float, float, float] = (0.51, -0.4, 0.0)
+    ee_upper: tuple[float, float, float] = (0.77, 0.4, 0.39)
+    ee_home: tuple[float, float, float] = (0.57, 0.0, 0.19)
 
 
 class WholeBodyNetwork:
-    """Batched MinGRU (https://arxiv.org/abs/2410.01201) with the weights of the exported ONNX file.
-
-    ONNX Runtime would run on its own CUDA stream and could read observations before Torch has written them.
-    """
+    """Batched PufferLib MinGRU using Faster's exported weights on the simulation's Torch stream."""
 
     def __init__(self, path: str, num_envs: int, device: str):
         graph = onnx.load(path).graph
@@ -65,9 +83,9 @@ class WholeBodyAction(ActionTerm):
 
     def __init__(self, cfg: WholeBodyActionCfg, env: ManagerBasedEnv):
         super().__init__(cfg, env)
-        (model,) = glob.glob(os.path.join(cfg.policy_dir, "*.onnx"))
         with open(os.path.join(cfg.policy_dir, "policy.yaml")) as file:
             contract = yaml.safe_load(file)
+        model = os.path.join(cfg.policy_dir, contract["model"]["file"])
         assert contract["contract_version"] in (3, 4)
         period = contract["control"]["period_s"]
         assert math.isclose(period, cfg.controller_decimation * env.physics_dt)
@@ -94,7 +112,8 @@ class WholeBodyAction(ActionTerm):
         self._turn_radius = ee.get("turn_radius", 0.0)
         self._lead = sum(ee["lead_range_s"]) / 2
         self._twist_clip = tensor(ee["twist_clip"]).repeat_interleave(3)
-        self._ee_home_quat = math_utils.normalize(tensor(ee["goal_poses"][0]["quaternion"]))
+        front = next(pose for pose in ee["goal_poses"] if pose["index"] == 56)
+        self._ee_home_quat = math_utils.normalize(tensor(front["quaternion"]))
         self._velocity_scale = tensor(cfg.max_velocity)
         self._ee_lower, self._ee_upper = tensor(cfg.ee_lower), tensor(cfg.ee_upper)
         self._ee_home = tensor(cfg.ee_home)
@@ -217,10 +236,6 @@ class WholeBodyAction(ActionTerm):
         ee_lin_vel[:, 2] = gripper_vel[:, 2]
         ee_ang_vel = data.body_link_ang_vel_w.torch[:, self._wrist_id] - yaw_rate
 
-        self.ee_goal += self._processed_actions[:, 3:6] * self._dt
-        self.ee_goal.clamp_(self._ee_lower, self._ee_upper)
-        if self.cfg.max_ee_turn_rate:
-            self.ee_goal_quat = math_utils.quat_box_plus(self.ee_goal_quat, self._processed_actions[:, 6:] * self._dt)
         twist = self._reference_twist(ee_pos, ee_quat)
         velocity = self._processed_actions[:, :3]
 
@@ -268,13 +283,18 @@ class WholeBodyAction(ActionTerm):
         self._start_quat = torch.where(starting, ee_quat, self._start_quat)
         turn = math_utils.quat_box_minus(self.ee_goal_quat, self._start_quat)
         distance = torch.maximum(
-            torch.linalg.norm(self._ee_home - self._start_pos, dim=1, keepdim=True),
+            torch.linalg.norm(self.ee_goal - self._start_pos, dim=1, keepdim=True),
             self._turn_radius * torch.linalg.norm(turn, dim=1, keepdim=True),
         )
         self._duration = torch.where(starting, (distance / self._ee_speed).clamp_min(self._dt), self._duration)
         self._elapsed = torch.where(starting, 0.0, self._elapsed) + self._dt
         self._starting[:] = False
 
+        # Like the harness, time the initial approach before integrating the first command.
+        self.ee_goal.add_(self._processed_actions[:, 3:6], alpha=self._dt).clamp_(self._ee_lower, self._ee_upper)
+        if self.cfg.max_ee_turn_rate:
+            self.ee_goal_quat = math_utils.quat_box_plus(self.ee_goal_quat, self._processed_actions[:, 6:] * self._dt)
+            turn = math_utils.quat_box_minus(self.ee_goal_quat, self._start_quat)
         alpha = ((self._elapsed + self._lead) / self._duration).clamp_max(1.0)
         pos = torch.lerp(self._start_pos, self.ee_goal, alpha)
         quat = math_utils.quat_box_plus(self._start_quat, turn * alpha)

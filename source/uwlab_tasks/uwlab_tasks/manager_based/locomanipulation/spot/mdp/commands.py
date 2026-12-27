@@ -8,15 +8,40 @@ from __future__ import annotations
 import math
 import torch
 from collections.abc import Sequence
+from dataclasses import MISSING
 from typing import TYPE_CHECKING
 
-from isaaclab.managers import CommandTerm
-from isaaclab.markers import VisualizationMarkers
+import isaaclab.sim as sim_utils
+from isaaclab.managers import CommandTerm, CommandTermCfg
+from isaaclab.markers import VisualizationMarkers, VisualizationMarkersCfg
+from isaaclab.utils import configclass
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
 
-    from .commands_cfg import WorldTargetCommandCfg
+
+@configclass
+class WorldTargetCommandCfg(CommandTermCfg):
+    """World-fixed gripper targets around Spot, in meters."""
+
+    class_type: type[CommandTerm] | str = "{DIR}.commands:WorldTargetCommand"
+    asset_name: str = MISSING
+    action_name: str = MISSING
+    distance_range: tuple[float, float] = MISSING
+    """Horizontal distance from the base when the target is drawn."""
+    height_range: tuple[float, float] = MISSING
+    """Height above the floor."""
+    success_distance: float = 0.05
+    success_time_s: float = 0.5
+    """Time to hold the target with a zero base command."""
+    target_visualizer_cfg: VisualizationMarkersCfg = VisualizationMarkersCfg(
+        prim_path="/Visuals/Command/target",
+        markers={
+            "target": sim_utils.SphereCfg(
+                radius=0.05, visual_material=sim_utils.PreviewSurfaceCfg(diffuse_color=(0.1, 0.9, 0.1))
+            ),
+        },
+    )
 
 
 class WorldTargetCommand(CommandTerm):
