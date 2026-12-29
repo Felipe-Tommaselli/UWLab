@@ -56,6 +56,7 @@ import os
 import time
 import torch
 
+from rsl_rl.modules import BetaDistribution, SquashedGaussianDistribution
 from rsl_rl.utils import resolve_callable
 
 from isaaclab.envs import (
@@ -151,9 +152,10 @@ def _play(env_cfg, agent_cfg, resume_path, log_dir):
     # distribution (``compute_distribution``), which demo collection samples from.
     export_model_dir = os.path.join(os.path.dirname(resume_path), "exported")
     actor = getattr(runner.alg, "_raw_actor", None) or getattr(runner.alg, "actor", None)
-    if actor is not None:
+    bounded = (BetaDistribution, SquashedGaussianDistribution)
+    if actor is not None and not isinstance(actor.distribution, bounded):
         export_policy_as_jit(actor, path=export_model_dir, filename="policy.pt")
-    else:  # a distillation student (RGB DAgger): the runner's own export
+    else:  # a distillation student (RGB DAgger) or a bounded policy: the runner's own export
         runner.export_policy_to_jit(path=export_model_dir, filename="policy.pt")
     runner.export_policy_to_onnx(path=export_model_dir, filename="policy.onnx")
 
