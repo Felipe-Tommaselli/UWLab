@@ -10,7 +10,7 @@ these policies, spot-wbc runs both in the digital twin and on the robot.
 | `UW-Reach-Arm-Spot-v0` | target up to 2.5 m away | 93% | 3 of 3 |
 | `UW-Push-Box-Arm-Spot-v0` | box up to 2 m from the goal | 95% | 8 of 8 |
 | `UW-Tire-Arm-Spot-v0` | tire flat on the floor | 0% | not run |
-| | tire upright, policy trained on an older, wrong tire | 79% of 24 | 3 of 12 |
+| | tire upright, policy trained on an older, wrong tire | 66% | 3 of 12 |
 | `UW-NIST-Rod-Arm-Spot-v0`, postponed | hole more than 10 cm away | 0% | not run |
 | | hole within 5 mm of the rod's axis | 75% | not run |
 
