@@ -42,8 +42,32 @@ class SpotReachPPORunnerCfg(RslRlOnPolicyRunnerCfg):
 
 
 @configclass
-class SpotInsertPPORunnerCfg(SpotReachPPORunnerCfg):
-    max_iterations = 1000
+class SpotSGSPPORunnerCfg(SpotReachPPORunnerCfg):
+    """The algorithm settings of the NIST tasks, with a distribution that is as bounded as the actions."""
+
+    max_iterations = 1500
     save_interval = 100
-    experiment_name = "spot_insert"
-    wandb_project = "spot_insert"
+    experiment_name = "spot_sgs"
+    wandb_project = "spot_sgs"
+
+    def __post_init__(self):
+        self.obs_groups = {"actor": ["policy"], "critic": ["critic"]}
+        self.actor.hidden_dims = self.critic.hidden_dims = [512, 256, 128, 64]
+        # the entropy bonus would grow a Gaussian far beyond the range in which the controller clips the actions
+        self.actor.distribution_cfg = RslRlMLPModelCfg.DistributionCfg(class_name="BetaDistribution")
+        self.algorithm.class_name = "uwlab_rl.rsl_rl.warmup_ppo:WarmupPPO"
+        self.algorithm.normalize_advantage_per_mini_batch = True
+        self.algorithm.learning_rate = 1.0e-4
+        self.algorithm.entropy_coef = 6e-3
+        self.algorithm.gamma = 0.99
+
+
+@configclass
+class SpotNISTPPORunnerCfg(SpotSGSPPORunnerCfg):
+    def __post_init__(self):
+        super().__post_init__()
+        # Without success from a hovering start the noise only grows, and above 0.35 Spot shakes the rod out of the jaw
+        # before it could be inserted.
+        self.actor.distribution_cfg = RslRlMLPModelCfg.SquashedGaussianDistributionCfg(
+            init_std=0.3, std_range=(0.02, 0.35)
+        )

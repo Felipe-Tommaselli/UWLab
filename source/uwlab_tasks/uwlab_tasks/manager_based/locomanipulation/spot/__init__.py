@@ -22,26 +22,6 @@ gym.register(
 )
 
 gym.register(
-    id="UW-Rod-Insert-Arm-Spot-v0",
-    entry_point="uwlab_tasks.manager_based.manipulation.newton_env:AssemblyNewtonEnv",
-    disable_env_checker=True,
-    kwargs={
-        "env_cfg_entry_point": f"{__name__}.insert_env_cfg:SpotInsertEnvCfg",
-        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:SpotInsertPPORunnerCfg",
-    },
-)
-
-gym.register(
-    id="UW-Rod-Insert-Arm-Spot-Play-v0",
-    entry_point="uwlab_tasks.manager_based.manipulation.newton_env:AssemblyNewtonEnv",
-    disable_env_checker=True,
-    kwargs={
-        "env_cfg_entry_point": f"{__name__}.insert_env_cfg:SpotInsertEnvCfg_PLAY",
-        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:SpotInsertPPORunnerCfg",
-    },
-)
-
-gym.register(
     id="UW-Reach-Arm-Spot-Play-v0",
     entry_point="isaaclab.envs:ManagerBasedRLEnv",
     disable_env_checker=True,
@@ -50,3 +30,19 @@ gym.register(
         "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:SpotReachPPORunnerCfg",
     },
 )
+
+for _task, _module, _config, _agent in (
+    ("Push-Box", "push_env_cfg", "SpotPushEnvCfg", "SpotSGSPPORunnerCfg"),
+    ("Tire", "tire_env_cfg", "SpotTireEnvCfg", "SpotSGSPPORunnerCfg"),
+    ("NIST-Rod", "nist_env_cfg", "SpotNISTRodEnvCfg", "SpotNISTPPORunnerCfg"),
+):
+    for _suffix, _variant in (("", ""), ("-Play", "_PLAY")):
+        gym.register(
+            id=f"UW-{_task}-Arm-Spot{_suffix}-v0",
+            entry_point="uwlab_tasks.manager_based.manipulation.newton_env:AssemblyNewtonEnv",
+            disable_env_checker=True,
+            kwargs={
+                "env_cfg_entry_point": f"{__name__}.{_module}:{_config}{_variant}",
+                "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:{_agent}",
+            },
+        )

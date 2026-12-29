@@ -51,18 +51,31 @@ ARM_READY = {
 }
 
 SPOT_WBC_CFG: ArticulationCfg = SPOT_WITH_ARM_CFG.replace(prim_path="{ENV_REGEX_NS}/Robot")
-"""Spot with the arm gains and joint latency the whole-body controller was trained with."""
+"""Spot with the joint gains and latency identified for the spot-wbc digital twin."""
 SPOT_WBC_CFG.spawn.activate_contact_sensors = False
 SPOT_WBC_CFG.spawn.articulation_props.enabled_self_collisions = False
 SPOT_WBC_CFG.init_state.pos = (0.0, 0.0, 0.52)
 SPOT_WBC_CFG.init_state.joint_pos = {**STAND, **ARM_STOWED}
-SPOT_WBC_CFG.actuators["spot_hip"].max_delay = 2
-SPOT_WBC_CFG.actuators["spot_knee"].max_delay = 2
+SPOT_WBC_CFG.actuators["spot_hip"] = SPOT_WBC_CFG.actuators["spot_hip"].replace(
+    max_delay=2, stiffness={".*_hx": 69.0, ".*_hy": 62.25}, damping=1.875
+)
+SPOT_WBC_CFG.actuators["spot_knee"] = SPOT_WBC_CFG.actuators["spot_knee"].replace(
+    max_delay=2, stiffness=56.95, damping=2.0
+)
 SPOT_WBC_CFG.actuators["spot_arm"] = ImplicitActuatorCfg(
     joint_names_expr=["arm0.*"],
-    stiffness={"arm0_(sh0|sh1|el0)": 120.0, "arm0_(el1|wr0|wr1)": 100.0, "arm0_f1x": 16.0},
-    damping={"arm0_(sh0|sh1|el0|el1|wr0|wr1)": 2.0, "arm0_f1x": 0.32},
+    stiffness={
+        "arm0_sh0": 612.0,
+        "arm0_sh1": 147.9,
+        "arm0_el0": 181.6,
+        "arm0_el1": 77.5,
+        "arm0_wr0": 88.7,
+        "arm0_wr1": 81.6,
+        "arm0_f1x": 16.0,
+    },
+    damping={"arm0_(sh0|el0)": 10.2, "arm0_sh1": 15.3, "arm0_(el1|wr0|wr1)": 2.04, "arm0_f1x": 0.32},
     armature={"arm0_(sh0|sh1|el0|el1|wr0|wr1)": 0.01, "arm0_f1x": 0.001},
+    joint_effort_limit={"arm0_(sh0|el0)": 90.9, "arm0_sh1": 181.8, "arm0_(el1|wr0|wr1)": 30.3, "arm0_f1x": 15.32},
 )
 
 

@@ -41,7 +41,19 @@ class WholeBodyActionCfg(ActionTermCfg):
     """Gripper angular speed per axis (rad/s). Zero fixes the orientation."""
     ee_lower: tuple[float, float, float] = (0.51, -0.4, 0.0)
     ee_upper: tuple[float, float, float] = (0.77, 0.4, 0.39)
-    ee_home: tuple[float, float, float] = (0.57, 0.0, 0.19)
+    """Workspace of the gripper goal, in the task frame. Its height is relative to the body height command."""
+
+    ee_home: tuple[float, float, float] | None = (0.57, 0.0, 0.19)
+    """First gripper goal after a reset. None holds the gripper where the reset left it."""
+
+    max_body_posture: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    """Largest offsets of body height (m), roll and pitch (rad) from their deployment values.
+
+    Zero removes the three actions. Faster trains height within 0.52 to 0.60 m and never roll or pitch.
+    """
+
+    warmup_s: float = 0.0
+    """Time after a reset in which the actions are ignored while the controller's memory fills."""
 
 
 class WholeBodyNetwork:
@@ -116,20 +128,18 @@ class WholeBodyAction(ActionTerm):
         self._ee_home_quat = math_utils.normalize(tensor(front["quaternion"]))
         self._velocity_scale = tensor(cfg.max_velocity)
         self._ee_lower, self._ee_upper = tensor(cfg.ee_lower), tensor(cfg.ee_upper)
-        self._ee_home = tensor(cfg.ee_home)
-        # body height and body roll and pitch commands stay at their deployment values
-        self._body_command = tensor([self.height, *contract["observations"]["base_orientation_command"]]).repeat(
-            self.num_envs, 1
-        )
+        self._ee_home = None if cfg.ee_home is None else tensor(cfg.ee_home)
+        self._body_home = tensor([self.height, *contract["observations"]["base_orientation_command"]])
+        self._body_scale = tensor(cfg.max_body_posture)
+        self._body_command = self._body_home.repeat(self.num_envs, 1)
         self._stow = torch.zeros(self.num_envs, 1, device=self.device)
 
         self._raw_actions = torch.zeros(self.num_envs, self.action_dim, device=self.device)
         self._processed_actions = torch.zeros_like(self._raw_actions)
         self._last_output = torch.zeros(self.num_envs, len(names), device=self.device)
         self._targets = torch.zeros_like(self._last_output)
-        self.ee_goal = self._ee_home.repeat(self.num_envs, 1)
+        self.ee_goal = torch.zeros(self.num_envs, 3, device=self.device)
         self.ee_goal_quat = self._ee_home_quat.repeat(self.num_envs, 1)
-        self.restored_memory: torch.Tensor | None = None
         self._start_pos = torch.zeros_like(self.ee_goal)
         self._start_quat = self.ee_goal_quat.clone()
         self._elapsed = torch.zeros(self.num_envs, 1, device=self.device)
@@ -140,7 +150,7 @@ class WholeBodyAction(ActionTerm):
 
     @property
     def action_dim(self) -> int:
-        return 9 if self.cfg.max_ee_turn_rate else 6
+        return 6 + 3 * (self.cfg.max_ee_turn_rate > 0.0) + 3 * any(self.cfg.max_body_posture)
 
     @property
     def raw_actions(self) -> torch.Tensor:
@@ -148,7 +158,7 @@ class WholeBodyAction(ActionTerm):
 
     @property
     def processed_actions(self) -> torch.Tensor:
-        """Base velocity command and gripper goal velocity."""
+        """Base velocity, gripper goal velocity and body posture offsets."""
         return self._processed_actions
 
     def to_task_frame(self, pos_w: torch.Tensor) -> torch.Tensor:
@@ -170,18 +180,29 @@ class WholeBodyAction(ActionTerm):
         wrist_quat = self._asset.data.body_link_quat_w.torch[:, self._wrist_id]
         return math_utils.quat_mul(math_utils.quat_conjugate(yaw_quat), wrist_quat)
 
+    @property
+    def ignores_actions(self) -> torch.Tensor:
+        """Whether the controller is still filling its memory after a reset."""
+        return self._env.episode_length_buf * self._env.step_dt < self.cfg.warmup_s - 1e-6
+
     def process_actions(self, actions: torch.Tensor):
         assert (
             self._counter == self._env.cfg.decimation
         ), "The physics backend skipped controller steps; set sim.use_newton_actuators=False."
         self._counter = 0
         self._raw_actions[:] = actions
-        actions = actions.clamp(-1.0, 1.0)
+        # an ignored action must not reach the last action observation nor the action penalties
+        self._env.action_manager.action[self.ignores_actions] = 0.0
+        actions = actions.clamp(-1.0, 1.0) * ~self.ignores_actions.unsqueeze(1)
         velocity = actions[:, :3] * self._velocity_scale
         moving = torch.linalg.norm(velocity, dim=1, keepdim=True) >= self.cfg.velocity_deadband
         self._processed_actions[:, :3] = velocity * moving
         self._processed_actions[:, 3:6] = actions[:, 3:6] * self.cfg.max_ee_speed
-        self._processed_actions[:, 6:] = actions[:, 6:] * self.cfg.max_ee_turn_rate
+        if self.cfg.max_ee_turn_rate:
+            self._processed_actions[:, 6:9] = actions[:, 6:9] * self.cfg.max_ee_turn_rate
+        if any(self.cfg.max_body_posture):
+            self._processed_actions[:, -3:] = actions[:, -3:] * self._body_scale
+            self._body_command = self._body_home + self._processed_actions[:, -3:]
 
     def apply_actions(self):
         if self._counter % self.cfg.controller_decimation == 0:
@@ -196,29 +217,11 @@ class WholeBodyAction(ActionTerm):
         self._network.hidden[:, env_ids] = 0.0
         self._last_output[env_ids] = 0.0
         self._phase[env_ids] = 0.0
-        self.ee_goal[env_ids] = self._ee_home
-        self.ee_goal_quat[env_ids] = self._ee_home_quat
+        held = self._ee_home is None
+        self.ee_goal[env_ids] = self.ee_pos[env_ids] if held else self._ee_home
+        self.ee_goal_quat[env_ids] = self.ee_quat[env_ids] if held else self._ee_home_quat
         # the approach to the first goal starts at the gripper pose measured by the next controller step
         self._starting[env_ids] = True
-        if self.restored_memory is not None:
-            memory = self.restored_memory[env_ids]
-            layers, _, size = self._network.hidden.shape
-            (
-                hidden,
-                self._last_output[env_ids],
-                self._phase[env_ids],
-                self.ee_goal[env_ids],
-                self.ee_goal_quat[env_ids],
-            ) = memory.split([layers * size, self._last_output.shape[1], 1, 3, 4], dim=1)
-            self._network.hidden[:, env_ids] = hidden.unflatten(1, (layers, size)).transpose(0, 1)
-            self._starting[env_ids] = False
-            self._elapsed[env_ids] = self._duration[env_ids]
-
-    def memory(self) -> torch.Tensor:
-        """What a restored robot needs to carry on: network state, last output, gait phase and gripper goal."""
-        return torch.cat(
-            [*self._network.hidden, self._last_output, self._phase, self.ee_goal, self.ee_goal_quat], dim=1
-        )
 
     def _run_controller(self):
         data = self._asset.data
@@ -240,6 +243,9 @@ class WholeBodyAction(ActionTerm):
         velocity = self._processed_actions[:, :3]
 
         joint_pos = data.joint_pos.torch[:, self._joint_ids]
+        # the controller measures gripper height from the commanded body height
+        drop = torch.zeros_like(ee_pos)
+        drop[:, 2] = self._body_command[:, 0] - self.height
 
         obs = torch.cat(
             [
@@ -251,12 +257,12 @@ class WholeBodyAction(ActionTerm):
                 self._last_output[:, :12],
                 self._body_command,
                 self._foot_heights(velocity),
-                ee_pos,
+                ee_pos - drop,
                 self._columns(ee_quat),
                 ee_lin_vel,
                 math_utils.quat_apply_inverse(yaw_quat, ee_ang_vel),
                 twist,
-                self.ee_goal,
+                self.ee_goal - drop,
                 self._columns(self.ee_goal_quat),
                 self._last_output[:, 12:],
                 self._stow,
@@ -293,7 +299,7 @@ class WholeBodyAction(ActionTerm):
         # Like the harness, time the initial approach before integrating the first command.
         self.ee_goal.add_(self._processed_actions[:, 3:6], alpha=self._dt).clamp_(self._ee_lower, self._ee_upper)
         if self.cfg.max_ee_turn_rate:
-            self.ee_goal_quat = math_utils.quat_box_plus(self.ee_goal_quat, self._processed_actions[:, 6:] * self._dt)
+            self.ee_goal_quat = math_utils.quat_box_plus(self.ee_goal_quat, self._processed_actions[:, 6:9] * self._dt)
             turn = math_utils.quat_box_minus(self.ee_goal_quat, self._start_quat)
         alpha = ((self._elapsed + self._lead) / self._duration).clamp_max(1.0)
         pos = torch.lerp(self._start_pos, self.ee_goal, alpha)

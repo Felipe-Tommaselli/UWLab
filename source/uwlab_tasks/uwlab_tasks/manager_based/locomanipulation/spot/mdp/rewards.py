@@ -8,10 +8,6 @@ from __future__ import annotations
 import torch
 from typing import TYPE_CHECKING
 
-from isaaclab.managers import SceneEntityCfg
-
-from .observations import rod_tip_in_socket
-
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
 
@@ -31,12 +27,3 @@ def base_command_near_target(env: ManagerBasedRLEnv, command_name: str, action_n
     """Penalize commanding the base to move the closer the gripper is to the target, so the robot settles there."""
     speed = torch.linalg.norm(env.action_manager.get_term(action_name).processed_actions[:, :3], dim=1)
     return speed * (1.0 - torch.tanh(env.command_manager.get_term(command_name).distance / std))
-
-
-def rod_distance_tanh(
-    env: ManagerBasedRLEnv,
-    std: float,
-    rod_cfg: SceneEntityCfg = SceneEntityCfg("robot", body_names="arm0_link_wr1"),
-) -> torch.Tensor:
-    """Reward the tip of the held rod for being close to the hole."""
-    return 1.0 - torch.tanh(torch.linalg.norm(rod_tip_in_socket(env, rod_cfg), dim=1) / std)
