@@ -35,6 +35,21 @@ GOAL_CFG = AssetBaseCfg(
 """Mark of the goal on the floor, which nothing collides with."""
 
 
+def object_friction(mu_range: tuple[float, float]) -> EventTerm:
+    """Draw the friction of each part of the object, which has the priority over the floor and the robot."""
+    return EventTerm(
+        func=base_mdp.randomize_rigid_body_material,
+        mode="startup",
+        params={
+            "asset_cfg": SceneEntityCfg("object"),
+            "static_friction_range": mu_range,
+            "dynamic_friction_range": mu_range,
+            "restitution_range": (0.0, 0.0),
+            "num_buckets": 64,
+        },
+    )
+
+
 def object_reset(xy: float, z: tuple[float, float], roll: tuple[float, float] = (0.0, 0.0)) -> EventTerm:
     """Drop the object anywhere in a square around the goal."""
     pose = {"x": (-xy, xy), "y": (-xy, xy), "z": z, "roll": roll, "yaw": (-math.pi, math.pi)}

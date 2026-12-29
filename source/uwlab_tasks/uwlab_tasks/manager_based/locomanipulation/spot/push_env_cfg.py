@@ -16,7 +16,16 @@ from isaaclab_newton.sim.schemas import MujocoCollisionCfg
 
 from . import mdp
 from .reach_env_cfg import SpotReachSceneCfg
-from .sgs_env_cfg import GOAL_CFG, SGSEventCfg, SGSTerminationsCfg, SpotSGSEnvCfg, object_reset, reset_bank, robot_reset
+from .sgs_env_cfg import (
+    GOAL_CFG,
+    SGSEventCfg,
+    SGSTerminationsCfg,
+    SpotSGSEnvCfg,
+    object_friction,
+    object_reset,
+    reset_bank,
+    robot_reset,
+)
 
 GRIPPER = {"x": (0.55, 0.8), "y": (-0.3, 0.3), "z": (-0.2, 0.3), "pitch": (0.0, 1.0)}
 
@@ -58,6 +67,7 @@ class PushEventCfg(SGSEventCfg):
             "operation": "abs",
         },
     )
+    object_friction = object_friction((0.3, 0.6))
     reset_positioning = reset_bank(
         {
             "behind": [object_reset(1.0, (0.0, 0.0)), *robot_reset((0.75, 1.0), 0.3, 0.2, GRIPPER)],

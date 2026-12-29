@@ -3,6 +3,7 @@
 #
 # SPDX-License-Identifier: BSD-3-Clause
 
+import itertools
 import math
 import numpy as np
 from typing import TYPE_CHECKING
@@ -18,14 +19,26 @@ from isaaclab_newton.sim.schemas import MujocoCollisionCfg
 
 from . import mdp
 from .reach_env_cfg import SpotReachSceneCfg
-from .sgs_env_cfg import GOAL_CFG, SGSEventCfg, SGSTerminationsCfg, SpotSGSEnvCfg, object_reset, reset_bank, robot_reset
+from .sgs_env_cfg import (
+    GOAL_CFG,
+    SGSEventCfg,
+    SGSTerminationsCfg,
+    SpotSGSEnvCfg,
+    object_friction,
+    object_reset,
+    reset_bank,
+    robot_reset,
+)
 
 if TYPE_CHECKING:
     from pxr import Usd
 
-# The size of the car tire of https://sumo.rai-inst.com, which weighs 15.3 kg. A search over commands could only stand up
-# lighter ones through the controller (spot-wbc/benchmark/tire_feasibility.py).
-RADIUS, HOLE_RADIUS, WIDTH = 0.339, 0.2, 0.175
+# Cross-section (radius, height) of the hollow car tire of https://sumo.rai-inst.com: a tread and two side walls, whose
+# lip can be hooked. That one weighs 15.3 kg.
+RADIUS, WIDTH = 0.338, 0.35
+TREAD = ((0.312, -0.13), (0.331, -0.13), (RADIUS, -0.10), (RADIUS, 0.10), (0.331, 0.13), (0.312, 0.13))
+WALL = ((0.246, 0.13), (0.331, 0.13), (0.305, WIDTH / 2), (0.246, WIDTH / 2))
+SECTIONS = (TREAD, WALL, tuple((radius, -height) for radius, height in WALL))
 MASS_RANGE = (5.0, 8.0)
 SECTORS, ARC_POINTS = 8, 8
 
@@ -38,23 +51,23 @@ LOW_GRIPPER = {**GRIPPER, "z": (-0.35, -0.15)}
 def spawn_tire(
     prim_path: str, cfg: sim_utils.MeshCylinderCfg, translation=None, orientation=None, **kwargs
 ) -> "Usd.Prim":
-    """Spawn a ring made of convex sectors, with its axis along z."""
+    """Spawn a tire made of convex pieces, with its axis along z."""
     from pxr import UsdGeom, UsdPhysics
 
     prim = sim_utils.create_prim(prim_path, "Xform", translation=translation, orientation=orientation)
-    stage = prim.GetStage()
-    count = ARC_POINTS + 2
-    faces = [list(range(count - 1, -1, -1)), list(range(count, 2 * count))]
-    faces += [[i, (i + 1) % count, (i + 1) % count + count, i + count] for i in range(count)]
-    for sector in range(SECTORS):
-        start, stop = 2 * math.pi * sector / SECTORS, 2 * math.pi * (sector + 1) / SECTORS
-        angles = np.concatenate([np.linspace(start, stop, ARC_POINTS), [stop, start]])
-        radii = np.array([RADIUS] * ARC_POINTS + [HOLE_RADIUS] * 2)
-        ring = np.stack([radii * np.cos(angles), radii * np.sin(angles)], axis=1)
-        points = np.concatenate([np.c_[ring, np.full(count, z)] for z in (-WIDTH / 2, WIDTH / 2)])
-        path = f"{prim_path}/sector_{sector}"
-        mesh = UsdGeom.Mesh.Define(stage, path)
-        mesh.CreatePointsAttr(points.tolist())
+    for section, sector in itertools.product(range(len(SECTIONS)), range(SECTORS)):
+        angles = np.linspace(sector, sector + 1, ARC_POINTS) * 2 * math.pi / SECTORS
+        points = [(r * math.cos(a), r * math.sin(a), z) for a in angles for r, z in SECTIONS[section]]
+        count = len(SECTIONS[section])
+        faces = [list(range(count))[::-1], list(range(len(points) - count, len(points)))]
+        for start in range(0, len(points) - count, count):
+            faces += [
+                [start + i, start + j, start + j + count, start + i + count]
+                for i, j in zip(range(count), [*range(1, count), 0])
+            ]
+        path = f"{prim_path}/piece_{section}_{sector}"
+        mesh = UsdGeom.Mesh.Define(prim.GetStage(), path)
+        mesh.CreatePointsAttr(points)
         mesh.CreateFaceVertexCountsAttr([len(face) for face in faces])
         mesh.CreateFaceVertexIndicesAttr(sum(faces, []))
         mesh.CreateSubdivisionSchemeAttr("none")
@@ -96,7 +109,7 @@ class TireTerminationsCfg(SGSTerminationsCfg):
 
 
 FLAT = ((WIDTH / 2, WIDTH / 2), (0.0, 0.0))
-TILTED = ((RADIUS, RADIUS), (0.3, math.pi - 0.3))
+TILTED = ((math.hypot(RADIUS, WIDTH / 2),) * 2, (0.3, math.pi - 0.3))
 UPRIGHT = ((RADIUS, RADIUS), (math.pi / 2, math.pi / 2))
 
 
@@ -111,6 +124,7 @@ class TireEventCfg(SGSEventCfg):
             "operation": "abs",
         },
     )
+    object_friction = object_friction((0.5, 1.15))
     reset_positioning = reset_bank(
         {
             "upright": [object_reset(1.0, *UPRIGHT), *robot_reset((0.8, 1.2), math.pi, 0.3, GRIPPER)],

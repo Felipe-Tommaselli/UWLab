@@ -10,7 +10,7 @@ these policies, spot-wbc runs both in the digital twin and on the robot.
 | `UW-Reach-Arm-Spot-v0` | target up to 2.5 m away | 93% | 3 of 3 |
 | `UW-Push-Box-Arm-Spot-v0` | box up to 2 m from the goal | 99% | 8 of 8 |
 | `UW-Tire-Arm-Spot-v0` | tire flat on the floor | 0% | not run |
-| | tire upright | 94% | 0 of 13 |
+| | tire upright, policy trained on an older, wrong tire | 79% of 24 | 3 of 12 |
 | `UW-NIST-Rod-Arm-Spot-v0`, postponed | hole more than 10 cm away | 0% | not run |
 | | hole within 5 mm of the rod's axis | 75% | not run |
 
@@ -37,8 +37,8 @@ Reach is older and separate: shaped rewards and hand-picked PPO settings.
 
 - Nothing is tuned. Every result is one training seed.
 - The controller is `../spot-wbc/policies/wrist`. The jaw stays closed, the body height and tilt are fixed, the floor is flat.
-- Object poses are exact, and the friction of the box and the tire is fixed.
-- The tire is a solid ring of 5 to 8 kg. The real one weighs 15 kg and has a lip.
+- Object poses are exact. Friction is drawn per robot, but the results above predate that: they used fixed values.
+- The tire has the size, hollow shape and lip of [RAI's](https://sumo.rai-inst.com), but weighs 5 to 8 kg instead of 15.
 - A good score here is not enough for contact: check it in the twin.
 
 ## Run
