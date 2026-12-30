@@ -51,7 +51,7 @@ Box and tire use the NIST rod setup of UWLab: rewards, PPO settings and SGS, exc
 | Gravity | grows during training | always on | Spot has to walk |
 | Actions | arm and gripper | base and gripper-goal velocity | the controller moves the joints |
 | Observations | point clouds | exact object poses | simplest start |
-| Physics | 100 Hz, 8 substeps | 200 Hz, 1 substep (rod 2) | as in the controller's training |
+| Physics | 100 Hz, 8 substeps | 200 Hz, 1 substep (rod 2); box 150 Hz | as in the controller's training; faster |
 
 Reach is separate: shaped rewards and hand-picked PPO settings.
 
