@@ -99,7 +99,7 @@ class RelicAction(WholeBodyAction):
         self.ee_goal_quat = math_utils.quat_box_plus(self.ee_goal_quat, twist[:, 3:] * self._dt)
         error = [self.ee_goal - self.ee_pos, math_utils.quat_box_minus(self.ee_goal_quat, self.ee_quat)]
         twist += self.cfg.ee_gain * torch.cat(error, dim=1)
-        twist = torch.cat([twist[:, :3].clamp(-0.5, 0.5), twist[:, 3:].clamp(-2.0, 2.0)], dim=1)
+        twist = torch.cat([twist[:, :3].clamp(-1.0, 1.0), twist[:, 3:].clamp(-3.0, 3.0)], dim=1)
 
         yaw_quat = math_utils.yaw_quat(data.root_link_quat_w.torch).unsqueeze(1).expand(-1, 6, -1)
         axes = math_utils.quat_apply(data.body_link_quat_w.torch[:, self._arm_body_ids], self._arm_axes.expand_as(yaw_quat[..., :3]))

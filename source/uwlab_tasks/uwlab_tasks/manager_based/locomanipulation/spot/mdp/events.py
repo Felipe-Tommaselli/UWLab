@@ -118,17 +118,23 @@ class settled_strategy_chooser(reset_strategy_chooser):
     """Runs the reset strategies, then lets the controller hold still for a while.
 
     What is left is physically possible: overlaps are pushed out and objects rest on the floor or against the robot.
+    The explored strategies first hold random commands, which finds states between those that are easy to describe.
     """
 
-    settle_s = 2.0
+    explore_s, settle_s = 1.5, 2.0
 
-    def __call__(self, env: ManagerBasedRLEnv, env_ids: torch.Tensor, strategies: dict):
+    def __call__(
+        self, env: ManagerBasedRLEnv, env_ids: torch.Tensor, strategies: dict, explored: tuple[str, ...] = ()
+    ):
         wbc = env.action_manager.get_term("wbc")
         env.scene.reset(env_ids)
         super().__call__(env, env_ids, strategies)
         wbc.reset(env_ids)
-        for _ in range(round(self.settle_s / env.step_dt)):
-            wbc.process_actions(torch.zeros_like(wbc.raw_actions))
+        rows = torch.tensor([name in explored for name in self.names], device=env.device)[self.term_samples]
+        random = (2.0 * torch.rand_like(wbc.raw_actions) - 1.0) * rows.unsqueeze(1)
+        steps = round(self.explore_s / env.step_dt) * bool(explored)
+        for step in range(steps + round(self.settle_s / env.step_dt)):
+            wbc.process_actions(random * (step < steps))
             for _ in range(env.cfg.decimation):
                 wbc.apply_actions()
                 env.scene.write_data_to_sim()

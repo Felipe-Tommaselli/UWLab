@@ -117,6 +117,8 @@ class ActionsCfg:
         asset_name="robot",
         policy_dir="../spot-wbc/policies/relic",
         controller_decimation=4,
+        max_velocity=(0.8, 0.5, 0.8),
+        max_ee_speed=0.3,
         ee_home=None,
     )
 

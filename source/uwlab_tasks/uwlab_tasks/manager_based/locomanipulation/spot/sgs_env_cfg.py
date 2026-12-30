@@ -108,13 +108,14 @@ def reset_bank(
     reset_assets: list[str],
     conditions: dict,
     chooser: type = mdp.settled_strategy_chooser,
+    explored: tuple[str, ...] = (),
 ) -> EventTerm:
     """NIST reset bank over the given strategies, sampled by success rate."""
     return EventTerm(
         func=nist_mdp.reset_accumulator,
         mode="reset",
         params={
-            "reset_term": EventTerm(func=chooser, mode="reset", params={"strategies": strategies}),
+            "reset_term": EventTerm(func=chooser, mode="reset", params={"strategies": strategies, "explored": explored}),
             "reset_assets": reset_assets,
             "acceptance_conditions": {"stands": mdp.robot_stands, **conditions},
             "balanced": True,
@@ -133,8 +134,8 @@ class ActionsCfg:
         policy_dir="../spot-wbc/policies/relic",
         controller_decimation=4,
         max_velocity=(0.8, 0.5, 0.8),
-        max_ee_speed=0.3,
-        max_ee_turn_rate=1.0,
+        max_ee_speed=0.6,
+        max_ee_turn_rate=1.5,
         ee_lower=(0.50, -0.45, -0.50),
         ee_upper=(0.90, 0.45, 0.55),
         ee_home=None,

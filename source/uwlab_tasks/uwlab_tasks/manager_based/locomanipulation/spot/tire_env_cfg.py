@@ -6,6 +6,7 @@
 import itertools
 import math
 import numpy as np
+import torch
 from typing import TYPE_CHECKING
 
 import isaaclab.sim as sim_utils
@@ -32,6 +33,8 @@ from .sgs_env_cfg import (
 
 if TYPE_CHECKING:
     from pxr import Usd
+
+    from isaaclab.envs import ManagerBasedRLEnv
 
 # Cross-section (radius, height) of the hollow car tire of https://sumo.rai-inst.com: a tread and two side walls, whose
 # lip can be hooked. That one weighs 15.3 kg.
@@ -113,6 +116,22 @@ TILTED = ((math.hypot(RADIUS, WIDTH / 2),) * 2, (0.3, math.pi - 0.3))
 UPRIGHT = ((RADIUS, RADIUS), (math.pi / 2, math.pi / 2))
 
 
+PROPPED = ("leaning", "lifted")
+
+
+def _hooked() -> list[EventTerm]:
+    """The hand points into the hole of a flat tire."""
+    return [object_reset(0.5, *FLAT), *robot_reset((-0.2, 0.2), math.pi, 0.3, LOW_GRIPPER, hand=True)]
+
+
+def tire_propped(env: "ManagerBasedRLEnv", env_ids: torch.Tensor) -> torch.Tensor:
+    """Accept leaning and lifted starts only if the tire is off the floor."""
+    chooser = env.event_manager.get_term_cfg("reset_positioning").params["reset_term"].func
+    expected = torch.tensor([name in PROPPED for name in chooser.names], device=env.device)[chooser.term_samples]
+    tilted = mdp.asset_axis_w(env, SceneEntityCfg("object"), 2)[:, 2].abs() < math.cos(0.1)
+    return (tilted | ~expected)[env_ids]
+
+
 @configclass
 class TireEventCfg(SGSEventCfg):
     object_mass = EventTerm(
@@ -129,11 +148,13 @@ class TireEventCfg(SGSEventCfg):
         {
             "upright": [object_reset(1.0, *UPRIGHT), *robot_reset((0.8, 1.2), math.pi, 0.3, GRIPPER)],
             "leaning": [object_reset(0.1, *TILTED), *robot_reset((0.0, 0.35), 0.5, 0.2, LOW_GRIPPER, falling_axis=2, hand=True)],
-            "hooked": [object_reset(1.0, *FLAT), *robot_reset((-0.2, 0.2), math.pi, 0.3, LOW_GRIPPER, hand=True)],
+            "lifted": _hooked(),
+            "hooked": _hooked(),
             "anywhere": [object_reset(1.0, *FLAT), *robot_reset((1.0, 2.0), math.pi, math.pi, GRIPPER)],
         },
         ["robot", "object"],
-        {"rests": mdp.object_rests_unsolved},
+        {"rests": mdp.object_rests_unsolved, "propped": tire_propped},
+        explored=("lifted",),
     )
 
 
