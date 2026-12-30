@@ -9,7 +9,16 @@ whole-body policy of Faster (`mdp/wbc_action.py`).
 
 ## Tasks
 
-RESULTS
+| Task | Start | Success here | In the twin |
+|---|---|---:|---:|
+| `UW-Reach-Arm-Spot-v0` | target up to 3.4 m away | 98.4% | 4 of 4 |
+| `UW-Push-Box-Arm-Spot-v0` | box up to 2 m from the goal | 99.6% | 24 of 24 |
+| `UW-Tire-Arm-Spot-v0` | flat on the floor | 99.5% | 24 of 24, at 15.3 kg 13 of 24 |
+| | upright | 93.6% | 17 of 24, at 15.3 kg 8 of 24 |
+| `UW-NIST-Rod-Arm-Spot-v0` | | postponed | not run |
+
+The twin's tire weighs 6.5 kg unless noted. Most heavy flat tires fail there because a hip swings past the safety stop of
+spot-wbc. The tire task now ends the episode at that angle, but this policy was trained before.
 
 ## Starts
 
@@ -51,7 +60,7 @@ Reach is separate: shaped rewards and hand-picked PPO settings.
 - One training seed per result.
 - The jaw stays closed. RELIC can also tilt the body, change its height and lift a leg; none of these are used.
 - Object poses are exact, the floor is flat.
-- The tire has the size, hollow shape and lip of [RAI's](https://sumo.rai-inst.com), but weighs 5 to 8 kg instead of 15.
+- The tire has the size, hollow shape and lip of [RAI's](https://sumo.rai-inst.com). Its weight is drawn from 5 to 16 kg.
 - A good score here is not enough for contact: check it in the twin.
 
 ## Run
