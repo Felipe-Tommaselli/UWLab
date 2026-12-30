@@ -53,8 +53,10 @@ class SpotSGSPPORunnerCfg(SpotReachPPORunnerCfg):
     def __post_init__(self):
         self.obs_groups = {"actor": ["policy"], "critic": ["critic"]}
         self.actor.hidden_dims = self.critic.hidden_dims = [512, 256, 128, 64]
-        # the entropy bonus would grow a Gaussian far beyond the range in which the controller clips the actions
-        self.actor.distribution_cfg = RslRlMLPModelCfg.DistributionCfg(class_name="BetaDistribution")
+        # the entropy bonus grows the noise up to its limit, and larger noise knocks over what the policy handles
+        self.actor.distribution_cfg = RslRlMLPModelCfg.SquashedGaussianDistributionCfg(
+            init_std=0.25, std_range=(0.02, 0.25)
+        )
         self.algorithm.normalize_advantage_per_mini_batch = True
         self.algorithm.learning_rate = 1.0e-4
         self.algorithm.entropy_coef = 6e-3

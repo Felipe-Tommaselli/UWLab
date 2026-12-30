@@ -136,6 +136,7 @@ class ActionsCfg:
         max_velocity=(0.8, 0.5, 0.8),
         max_ee_speed=0.6,
         max_ee_turn_rate=1.5,
+        smoothing=0.8,
         ee_lower=(0.50, -0.45, -0.50),
         ee_upper=(0.90, 0.45, 0.55),
         ee_home=None,
@@ -160,6 +161,7 @@ class ObservationsCfg:
         object_axis = ObsTerm(func=mdp.asset_axis, params={"asset_cfg": SceneEntityCfg("object"), "axis": 0})
         object_velocity = ObsTerm(func=mdp.asset_velocity, params={"asset_cfg": SceneEntityCfg("object")})
         last_action = ObsTerm(func=mdp.last_action)
+        smoothed_action = ObsTerm(func=mdp.smoothed_action, params={"action_name": "wbc"})
 
         def __post_init__(self):
             self.concatenate_terms = True

@@ -86,6 +86,7 @@ class NISTObservationsCfg(ObservationsCfg):
         object_position = None
         object_axis = None
         object_velocity = None
+        smoothed_action = None
         rod_pose = _pose(SceneEntityCfg("rod"), WRIST)
         board_pose = _pose(SceneEntityCfg("nistboard"), WRIST)
         seat_from_rod = ObsTerm(func=mdp.seat_from_rod)

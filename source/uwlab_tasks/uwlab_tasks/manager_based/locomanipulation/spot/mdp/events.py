@@ -140,6 +140,15 @@ class settled_strategy_chooser(reset_strategy_chooser):
                 env.scene.write_data_to_sim()
                 env.sim.step(render=False)
                 env.scene.update(env.physics_dt)
+        if explored:
+            # the commands carried the object away from the goal
+            robot, thing = env.scene["robot"], env.scene["object"]
+            shift = (thing.data.root_pos_w.torch - env.scene.env_origins) * rows.unsqueeze(1)
+            shift[:, 2] = 0.0
+            for asset in (robot, thing):
+                pose = asset.data.root_link_pose_w.torch.clone()
+                pose[:, :3] -= shift
+                asset.write_root_pose_to_sim_index(root_pose=pose)
         # the actuators and the solver of a robot that blew up would spoil the next state
         env.scene.reset(env_ids)
         clear_solver(env, ~torch.isfinite(env.scene["robot"].data.joint_pos.torch).all(dim=1))

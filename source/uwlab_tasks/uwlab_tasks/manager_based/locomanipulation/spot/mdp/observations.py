@@ -41,6 +41,11 @@ def ee_orientation(env: ManagerBasedEnv, action_name: str) -> torch.Tensor:
     return math_utils.matrix_from_quat(quat)[..., :2].transpose(1, 2).flatten(1)
 
 
+def smoothed_action(env: ManagerBasedEnv, action_name: str) -> torch.Tensor:
+    """Command in effect, between -1 and 1."""
+    return env.action_manager.get_term(action_name).smoothed_actions
+
+
 def ee_goal_orientation(env: ManagerBasedEnv, action_name: str) -> torch.Tensor:
     """First two columns of the commanded wrist rotation in the task frame."""
     quat = env.action_manager.get_term(action_name).ee_goal_quat

@@ -112,7 +112,7 @@ class TireTerminationsCfg(SGSTerminationsCfg):
 
 
 FLAT = ((WIDTH / 2, WIDTH / 2), (0.0, 0.0))
-TILTED = ((math.hypot(RADIUS, WIDTH / 2),) * 2, (0.3, math.pi - 0.3))
+TILTED = ((math.hypot(RADIUS, WIDTH / 2),) * 2, (0.1, 1.1))
 UPRIGHT = ((RADIUS, RADIUS), (math.pi / 2, math.pi / 2))
 
 
@@ -121,7 +121,7 @@ PROPPED = ("leaning", "lifted")
 
 def _hooked() -> list[EventTerm]:
     """The hand points into the hole of a flat tire."""
-    return [object_reset(0.5, *FLAT), *robot_reset((-0.2, 0.2), math.pi, 0.3, LOW_GRIPPER, hand=True)]
+    return [object_reset(0.1, *FLAT), *robot_reset((-0.2, 0.2), math.pi, 0.3, LOW_GRIPPER, hand=True)]
 
 
 def tire_propped(env: "ManagerBasedRLEnv", env_ids: torch.Tensor) -> torch.Tensor:
@@ -168,6 +168,8 @@ class SpotTireEnvCfg(SpotSGSEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
+        # a hand inside the tire makes many contacts
+        self.sim.physics.newton_mjwarp.solver_cfg.njmax = 320
         # the tire is symmetric around its axis
         self.observations.policy.object_axis.params["axis"] = 2
         self.observations.critic.object_axis.params["axis"] = 2

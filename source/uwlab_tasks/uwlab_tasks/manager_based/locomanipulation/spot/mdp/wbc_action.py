@@ -52,6 +52,9 @@ class WholeBodyActionCfg(ActionTermCfg):
     Zero removes the three actions. Faster trains height within 0.52 to 0.60 m and never roll or pitch.
     """
 
+    smoothing: float = 0.0
+    """Share of the last command kept by the next one, so that independent noise on the actions adds up to motion."""
+
     warmup_s: float = 0.0
     """Time after a reset in which the actions are ignored while the controller's memory fills."""
 
@@ -108,6 +111,7 @@ class WholeBodyAction(ActionTerm):
         self._body_command = self._body_home.repeat(self.num_envs, 1)
         self._raw_actions = torch.zeros(self.num_envs, self.action_dim, device=self.device)
         self._processed_actions = torch.zeros_like(self._raw_actions)
+        self.smoothed_actions = torch.zeros_like(self._raw_actions)
         self._targets = torch.zeros(self.num_envs, len(self._joint_ids), device=self.device)
         self.ee_goal = torch.zeros(self.num_envs, 3, device=self.device)
         self.ee_goal_quat = self._ee_home_quat.repeat(self.num_envs, 1)
@@ -196,6 +200,10 @@ class WholeBodyAction(ActionTerm):
         # an ignored action must not reach the last action observation nor the action penalties
         self._env.action_manager.action[self.ignores_actions] = 0.0
         actions = actions.clamp(-1.0, 1.0) * ~self.ignores_actions.unsqueeze(1)
+        # the noise keeps its size, a constant action adds up to a faster command
+        smoothing = self.cfg.smoothing
+        actions = smoothing * self.smoothed_actions + math.sqrt(1.0 - smoothing**2) * actions
+        self.smoothed_actions = actions = actions.clamp(-1.0, 1.0)
         velocity = actions[:, :3] * self._velocity_scale
         moving = torch.linalg.norm(velocity, dim=1, keepdim=True) >= self.cfg.velocity_deadband
         self._processed_actions[:, :3] = velocity * moving
@@ -216,6 +224,7 @@ class WholeBodyAction(ActionTerm):
         env_ids = slice(None) if env_ids is None else env_ids
         self._raw_actions[env_ids] = 0.0
         self._processed_actions[env_ids] = 0.0
+        self.smoothed_actions[env_ids] = 0.0
         held = self._ee_home is None
         self.ee_goal[env_ids] = self.ee_pos[env_ids] if held else self._ee_home
         self.ee_goal_quat[env_ids] = self.ee_quat[env_ids] if held else self._ee_home_quat
