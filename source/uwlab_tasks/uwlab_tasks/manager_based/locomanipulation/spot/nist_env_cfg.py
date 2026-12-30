@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 import isaaclab.sim as sim_utils
 from isaaclab.managers import EventTermCfg as EventTerm
+from isaaclab.managers import ObservationGroupCfg as ObsGroup
 from isaaclab.managers import ObservationTermCfg as ObsTerm
 from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
@@ -95,8 +96,15 @@ class NISTObservationsCfg(ObservationsCfg):
     class CriticCfg(PolicyCfg):
         time_left = ObsTerm(func=nist_mdp.time_left)
 
+    @configclass
+    class WarmupCfg(ObsGroup):
+        """Marks the steps that WarmupPPO leaves out."""
+
+        ignored = ObsTerm(func=mdp.action_ignored, params={"action_name": "wbc"})
+
     policy: PolicyCfg = PolicyCfg()
     critic: CriticCfg = CriticCfg()
+    warmup: WarmupCfg = WarmupCfg()
 
 
 @configclass
@@ -181,8 +189,18 @@ class SpotNISTRodEnvCfg(SpotSGSEnvCfg):
     # A script inserts 92% of the hovering rods, but none under the noise of an untrained policy with the scales of the other
     # tasks. Here Spot only walks on a full command, and the gripper is slow: 9% at a noise of 0.35, 62% at 0.2.
     actions: ActionsCfg = ActionsCfg(
-        wbc=ActionsCfg().wbc.replace(
-            max_velocity=(0.3, 0.3, 0.3), velocity_deadband=0.3, max_ee_speed=0.05, max_ee_turn_rate=0.05
+        wbc=mdp.WholeBodyActionCfg(
+            asset_name="robot",
+            policy_dir="../spot-wbc/policies/wrist",
+            controller_decimation=4,
+            max_velocity=(0.3, 0.3, 0.3),
+            velocity_deadband=0.3,
+            max_ee_speed=0.05,
+            max_ee_turn_rate=0.05,
+            ee_lower=(0.50, -0.45, -0.50),
+            ee_upper=(0.90, 0.45, 0.55),
+            ee_home=None,
+            warmup_s=1.0,
         )
     )
     rewards: NISTRewardsCfg = NISTRewardsCfg()

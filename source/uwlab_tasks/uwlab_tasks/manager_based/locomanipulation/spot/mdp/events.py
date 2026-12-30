@@ -80,12 +80,14 @@ def reset_root_around_asset(
     bearing_range: tuple[float, float],
     heading_range: tuple[float, float],
     falling_axis: int | None = None,
+    hand_cfg: SceneEntityCfg | None = None,
     asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
 ):
     """Place the robot around an asset and facing it.
 
     A bearing of zero puts the robot on the far side of the asset from the goal at the environment origin. For a tilted
-    disk, given its axis, it is the side to which the disk falls. The heading is the deviation from facing the asset.
+    disk, given its axis, it is the side to which the disk falls. The heading is the deviation from facing the asset. With a hand, the distance is the one of the hand,
+    whose pose must have been solved with the robot at its default pose.
     """
     robot, target = env.scene[asset_cfg.name], env.scene[target_cfg.name]
     origin, center = env.scene.env_origins[env_ids], target.data.root_pos_w.torch[env_ids]
@@ -103,6 +105,9 @@ def reset_root_around_asset(
     pos[:, 1] = center[:, 1] - distance * torch.sin(bearing)
     zero = torch.zeros_like(bearing)
     quat = math_utils.quat_from_euler_xyz(zero, zero, bearing + heading)
+    if hand_cfg is not None:
+        hand = robot.data.body_link_pos_w.torch[env_ids, hand_cfg.body_ids[0]] - robot.data.root_link_pos_w.torch[env_ids]
+        pos[:, :2] -= math_utils.quat_apply(quat, hand)[:, :2]
     robot.write_root_pose_to_sim_index(root_pose=torch.cat([pos, quat], dim=1), env_ids=env_ids)
     robot.write_root_velocity_to_sim_index(
         root_velocity=torch.zeros(len(env_ids), 6, device=env.device), env_ids=env_ids

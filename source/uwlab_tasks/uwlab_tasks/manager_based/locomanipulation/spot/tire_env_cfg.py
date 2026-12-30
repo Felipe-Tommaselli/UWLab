@@ -40,11 +40,11 @@ TREAD = ((0.312, -0.13), (0.331, -0.13), (RADIUS, -0.10), (RADIUS, 0.10), (0.331
 WALL = ((0.246, 0.13), (0.331, 0.13), (0.305, WIDTH / 2), (0.246, WIDTH / 2))
 SECTIONS = (TREAD, WALL, tuple((radius, -height) for radius, height in WALL))
 MASS_RANGE = (5.0, 8.0)
-SECTORS, ARC_POINTS = 8, 8
+SECTORS, ARC_POINTS = 6, 8
 
 GRIPPER = {"x": (0.55, 0.85), "y": (-0.3, 0.3), "z": (-0.35, 0.2), "pitch": (0.0, math.pi / 2)}
-# low enough for a falling tire to end up leaning on the arm
-LOW_GRIPPER = {**GRIPPER, "z": (-0.35, -0.15)}
+# pointing down, with the fingertip between the floor and the top of a flat tire
+LOW_GRIPPER = {"x": (0.55, 0.85), "y": (-0.2, 0.2), "z": (-0.3, 0.0), "pitch": (0.8, math.pi / 2)}
 
 
 @sim_utils.clone
@@ -128,7 +128,8 @@ class TireEventCfg(SGSEventCfg):
     reset_positioning = reset_bank(
         {
             "upright": [object_reset(1.0, *UPRIGHT), *robot_reset((0.8, 1.2), math.pi, 0.3, GRIPPER)],
-            "leaning": [object_reset(0.1, *TILTED), *robot_reset((0.7, 1.1), 0.5, 0.2, LOW_GRIPPER, falling_axis=2)],
+            "leaning": [object_reset(0.1, *TILTED), *robot_reset((0.0, 0.35), 0.5, 0.2, LOW_GRIPPER, falling_axis=2, hand=True)],
+            "hooked": [object_reset(1.0, *FLAT), *robot_reset((-0.2, 0.2), math.pi, 0.3, LOW_GRIPPER, hand=True)],
             "anywhere": [object_reset(1.0, *FLAT), *robot_reset((1.0, 2.0), math.pi, math.pi, GRIPPER)],
         },
         ["robot", "object"],
@@ -140,7 +141,7 @@ class TireEventCfg(SGSEventCfg):
 class SpotTireEnvCfg(SpotSGSEnvCfg):
     """Stand a car tire up and bring it to the goal."""
 
-    scene: TireSceneCfg = TireSceneCfg(num_envs=2048, env_spacing=8.0)
+    scene: TireSceneCfg = TireSceneCfg(num_envs=4096, env_spacing=8.0)
     terminations: TireTerminationsCfg = TireTerminationsCfg()
     events: TireEventCfg = TireEventCfg()
 

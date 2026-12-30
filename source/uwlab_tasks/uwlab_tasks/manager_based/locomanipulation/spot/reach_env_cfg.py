@@ -84,7 +84,7 @@ class PhysicsCfg(PresetCfg):
     # Contacts as stiff as in the controller's training. Softer ones let the feet creep until a standing robot falls.
     newton_mjwarp = NewtonCfg(
         solver_cfg=MJWarpSolverCfg(
-            njmax=260,
+            njmax=180,
             nconmax=64,
             cone="pyramidal",
             impratio=10,
@@ -113,10 +113,11 @@ class SpotReachSceneCfg(InteractiveSceneCfg):
 
 @configclass
 class ActionsCfg:
-    wbc = mdp.WholeBodyActionCfg(
+    wbc = mdp.RelicActionCfg(
         asset_name="robot",
-        policy_dir="../spot-wbc/policies/wrist",
+        policy_dir="../spot-wbc/policies/relic",
         controller_decimation=4,
+        ee_home=None,
     )
 
 
@@ -192,7 +193,7 @@ class EventCfg:
         mode="reset",
         params={"pose_range": {"yaw": (-3.14, 3.14)}, "velocity_range": {}},
     )
-    reset_joints = EventTerm(func=mdp.reset_joints_to_poses, mode="reset", params={"poses": [ARM_STOWED, ARM_READY]})
+    reset_joints = EventTerm(func=mdp.reset_joints_to_poses, mode="reset", params={"poses": [ARM_READY]})
     push = EventTerm(
         func=mdp.push_by_setting_velocity,
         mode="interval",

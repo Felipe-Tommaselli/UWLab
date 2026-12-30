@@ -83,7 +83,7 @@ class PushEventCfg(SGSEventCfg):
 class SpotPushEnvCfg(SpotSGSEnvCfg):
     """Push a box on the floor to the goal."""
 
-    scene: PushSceneCfg = PushSceneCfg(num_envs=2048, env_spacing=8.0)
+    scene: PushSceneCfg = PushSceneCfg(num_envs=4096, env_spacing=8.0)
     terminations: PushTerminationsCfg = PushTerminationsCfg()
     events: PushEventCfg = PushEventCfg()
 
