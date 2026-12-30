@@ -106,7 +106,9 @@ def reset_root_around_asset(
     zero = torch.zeros_like(bearing)
     quat = math_utils.quat_from_euler_xyz(zero, zero, bearing + heading)
     if hand_cfg is not None:
-        hand = robot.data.body_link_pos_w.torch[env_ids, hand_cfg.body_ids[0]] - robot.data.root_link_pos_w.torch[env_ids]
+        hand = (
+            robot.data.body_link_pos_w.torch[env_ids, hand_cfg.body_ids[0]] - robot.data.root_link_pos_w.torch[env_ids]
+        )
         pos[:, :2] -= math_utils.quat_apply(quat, hand)[:, :2]
     robot.write_root_pose_to_sim_index(root_pose=torch.cat([pos, quat], dim=1), env_ids=env_ids)
     robot.write_root_velocity_to_sim_index(
@@ -123,9 +125,7 @@ class settled_strategy_chooser(reset_strategy_chooser):
 
     explore_s, settle_s = 1.5, 2.0
 
-    def __call__(
-        self, env: ManagerBasedRLEnv, env_ids: torch.Tensor, strategies: dict, explored: tuple[str, ...] = ()
-    ):
+    def __call__(self, env: ManagerBasedRLEnv, env_ids: torch.Tensor, strategies: dict, explored: tuple[str, ...] = ()):
         wbc = env.action_manager.get_term("wbc")
         env.scene.reset(env_ids)
         super().__call__(env, env_ids, strategies)

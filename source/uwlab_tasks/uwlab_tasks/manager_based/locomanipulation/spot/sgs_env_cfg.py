@@ -115,7 +115,9 @@ def reset_bank(
         func=nist_mdp.reset_accumulator,
         mode="reset",
         params={
-            "reset_term": EventTerm(func=chooser, mode="reset", params={"strategies": strategies, "explored": explored}),
+            "reset_term": EventTerm(
+                func=chooser, mode="reset", params={"strategies": strategies, "explored": explored}
+            ),
             "reset_assets": reset_assets,
             "acceptance_conditions": {"stands": mdp.robot_stands, **conditions},
             "balanced": True,

@@ -32,9 +32,8 @@ from .sgs_env_cfg import (
 )
 
 if TYPE_CHECKING:
-    from pxr import Usd
-
     from isaaclab.envs import ManagerBasedRLEnv
+    from pxr import Usd
 
 # Cross-section (radius, height) of the hollow car tire of https://sumo.rai-inst.com: a tread and two side walls, whose
 # lip can be hooked. That one weighs 15.3 kg.
@@ -42,7 +41,7 @@ RADIUS, WIDTH = 0.338, 0.35
 TREAD = ((0.312, -0.13), (0.331, -0.13), (RADIUS, -0.10), (RADIUS, 0.10), (0.331, 0.13), (0.312, 0.13))
 WALL = ((0.246, 0.13), (0.331, 0.13), (0.305, WIDTH / 2), (0.246, WIDTH / 2))
 SECTIONS = (TREAD, WALL, tuple((radius, -height) for radius, height in WALL))
-MASS_RANGE = (5.0, 8.0)
+MASS_RANGE = (5.0, 16.0)
 SECTORS, ARC_POINTS = 6, 8
 
 GRIPPER = {"x": (0.55, 0.85), "y": (-0.3, 0.3), "z": (-0.35, 0.2), "pitch": (0.0, math.pi / 2)}
@@ -143,13 +142,17 @@ class TireEventCfg(SGSEventCfg):
             "operation": "abs",
         },
     )
-    object_friction = object_friction((0.5, 1.15))
+    object_friction = object_friction((0.3, 1.15))
     reset_positioning = reset_bank(
         {
             "upright": [object_reset(1.0, *UPRIGHT), *robot_reset((0.8, 1.2), math.pi, 0.3, GRIPPER)],
-            "leaning": [object_reset(0.1, *TILTED), *robot_reset((0.0, 0.35), 0.5, 0.2, LOW_GRIPPER, falling_axis=2, hand=True)],
+            "leaning": [
+                object_reset(0.1, *TILTED),
+                *robot_reset((0.0, 0.35), 0.5, 0.2, LOW_GRIPPER, falling_axis=2, hand=True),
+            ],
             "lifted": _hooked(),
             "hooked": _hooked(),
+            "near": [object_reset(0.5, *FLAT), *robot_reset((0.7, 1.3), math.pi, 0.5, GRIPPER)],
             "anywhere": [object_reset(1.0, *FLAT), *robot_reset((1.0, 2.0), math.pi, math.pi, GRIPPER)],
         },
         ["robot", "object"],

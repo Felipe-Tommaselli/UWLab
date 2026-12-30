@@ -102,7 +102,9 @@ class RelicAction(WholeBodyAction):
         twist = torch.cat([twist[:, :3].clamp(-1.0, 1.0), twist[:, 3:].clamp(-3.0, 3.0)], dim=1)
 
         yaw_quat = math_utils.yaw_quat(data.root_link_quat_w.torch).unsqueeze(1).expand(-1, 6, -1)
-        axes = math_utils.quat_apply(data.body_link_quat_w.torch[:, self._arm_body_ids], self._arm_axes.expand_as(yaw_quat[..., :3]))
+        axes = math_utils.quat_apply(
+            data.body_link_quat_w.torch[:, self._arm_body_ids], self._arm_axes.expand_as(yaw_quat[..., :3])
+        )
         positions = data.body_link_pos_w.torch
         arms = positions[:, self._gripper_id].unsqueeze(1) - positions[:, self._arm_body_ids]
         columns = [math_utils.quat_apply_inverse(yaw_quat, v) for v in (torch.linalg.cross(axes, arms), axes)]
