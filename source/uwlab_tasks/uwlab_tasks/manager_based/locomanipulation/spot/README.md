@@ -13,12 +13,12 @@ whole-body policy of Faster (`mdp/wbc_action.py`).
 |---|---|---:|---:|
 | `UW-Reach-Arm-Spot-v0` | target up to 3.4 m away | 98.4% | 4 of 4 |
 | `UW-Push-Box-Arm-Spot-v0` | box up to 2 m from the goal | 99.6% | 24 of 24 |
-| `UW-Tire-Arm-Spot-v0` | flat on the floor | 99.5% | 24 of 24, at 15.3 kg 13 of 24 |
-| | upright | 93.6% | 17 of 24, at 15.3 kg 8 of 24 |
+| `UW-Tire-Arm-Spot-v0` | flat on the floor | 98.7% | 24 of 24, at 15.3 kg 19 of 24 |
+| | upright | 95.4% | 15 of 24, at 15.3 kg 12 of 24 |
 | `UW-NIST-Rod-Arm-Spot-v0` | | postponed | not run |
 
-The twin's tire weighs 6.5 kg unless noted. Most heavy flat tires fail there because a hip swings past the safety stop of
-spot-wbc. The tire task now ends the episode at that angle, but this policy was trained before.
+The twin's tire weighs 6.5 kg unless noted. The tire task ends the episode at the hip angle where spot-wbc freezes the
+robot; the policy trained 1,000 updates without that limit and 300 with it.
 
 ## Starts
 
