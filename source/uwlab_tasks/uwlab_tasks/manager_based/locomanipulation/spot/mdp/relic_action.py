@@ -87,7 +87,9 @@ class RelicAction(WholeBodyAction):
         for layer in self._layers[:-1]:
             obs = torch.nn.functional.elu(torch.nn.functional.linear(obs, *layer))
         self._last_output = torch.nn.functional.linear(obs, *self._layers[-1])
-        self._targets = torch.cat([0.2 * self._last_output + self._leg_offsets, self._arm_targets], dim=1)
+        limits = data.joint_pos_limits.torch[:, self._joint_ids]
+        targets = torch.cat([0.2 * self._last_output + self._leg_offsets, self._arm_targets], dim=1)
+        self._targets = targets.clamp(limits[..., 0], limits[..., 1])
 
     def _move_arm(self):
         """Move the arm targets with the gripper goal, and until the measured gripper is there."""
