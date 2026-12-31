@@ -104,11 +104,6 @@ class TireSceneCfg(SpotReachSceneCfg):
 
 @configclass
 class TireTerminationsCfg(SGSTerminationsCfg):
-    # the safety stop of spot-wbc freezes the robot here
-    hip_limit = DoneTerm(
-        func=base_mdp.joint_pos_out_of_manual_limit,
-        params={"bounds": (-0.7, 0.7), "asset_cfg": SceneEntityCfg("robot", joint_names=[".*_hx"])},
-    )
     success = DoneTerm(
         func=mdp.object_at_goal,
         params={"asset_cfg": SceneEntityCfg("object"), "distance": 0.3, "speed": 0.1, "hold_s": 1.0, "level_axis": 2},
@@ -148,6 +143,18 @@ class TireEventCfg(SGSEventCfg):
         },
     )
     object_friction = object_friction((0.3, 1.15))
+    push = EventTerm(
+        func=base_mdp.push_by_setting_velocity,
+        mode="interval",
+        interval_range_s=(2.0, 4.0),
+        params={"velocity_range": {"x": (-0.3, 0.3), "y": (-0.3, 0.3)}},
+    )
+    push_object = EventTerm(
+        func=base_mdp.push_by_setting_velocity,
+        mode="interval",
+        interval_range_s=(2.0, 4.0),
+        params={"velocity_range": {"x": (-0.3, 0.3), "y": (-0.3, 0.3)}, "asset_cfg": SceneEntityCfg("object")},
+    )
     reset_positioning = reset_bank(
         {
             "upright": [object_reset(1.0, *UPRIGHT), *robot_reset((0.8, 1.2), math.pi, 0.3, GRIPPER)],

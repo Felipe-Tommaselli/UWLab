@@ -18,8 +18,8 @@ whole-body policy of Faster (`mdp/wbc_action.py`).
 | `UW-NIST-Rod-Arm-Spot-v0` | | postponed | not run |
 
 The box must end within 15 cm and 15 degrees of its goal: the red arrow on the box points like the green one on the floor.
-The twin's tire weighs 6.5 kg unless noted. The tire task ends the episode at the hip angle where spot-wbc freezes the
-robot.
+The twin's tire weighs 6.5 kg unless noted. The tire task kicks the robot and the tire by
+up to 0.3 m/s per axis every 2 to 4 seconds.
 
 ## Arm limits
 
