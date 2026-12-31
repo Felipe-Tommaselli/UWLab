@@ -104,11 +104,6 @@ class TireSceneCfg(SpotReachSceneCfg):
 
 @configclass
 class TireTerminationsCfg(SGSTerminationsCfg):
-    # the safety stop of spot-wbc freezes the robot here
-    hip_limit = DoneTerm(
-        func=base_mdp.joint_pos_out_of_manual_limit,
-        params={"bounds": (-0.7, 0.7), "asset_cfg": SceneEntityCfg("robot", joint_names=[".*_hx"])},
-    )
     success = DoneTerm(
         func=mdp.object_at_goal,
         params={"asset_cfg": SceneEntityCfg("object"), "distance": 0.3, "speed": 0.1, "hold_s": 1.0, "level_axis": 2},

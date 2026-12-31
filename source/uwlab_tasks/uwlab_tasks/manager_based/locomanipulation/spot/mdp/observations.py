@@ -11,8 +11,6 @@ from typing import TYPE_CHECKING
 import isaaclab.utils.math as math_utils
 from isaaclab.managers import SceneEntityCfg
 
-from uwlab_tasks.manager_based.manipulation.nist.assembly_keypoints import NIST_BOARD, ROD_16MM
-
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedEnv
 
@@ -68,21 +66,6 @@ def goal_axis(env: ManagerBasedEnv) -> torch.Tensor:
     return math_utils.quat_apply_inverse(yaw, yaw.new_tensor([1.0, 0.0, 0.0]).expand(env.num_envs, 3))
 
 
-def seat_from_rod(env: ManagerBasedEnv) -> torch.Tensor:
-    """Offset from the tip of the rod to the seat of the hole, in the orientation of the task frame."""
-    tip, _ = ROD_16MM.assembled_offset.apply(env.scene["rod"])
-    seat, _ = NIST_BOARD.assembled_offset.apply(env.scene["nistboard"])
-    yaw = math_utils.yaw_quat(env.scene["robot"].data.root_link_pose_w.torch[:, 3:])
-    return math_utils.quat_apply_inverse(yaw, seat - tip)
-
-
-def rod_from_wrist(env: ManagerBasedEnv) -> torch.Tensor:
-    """Position of the rod in the wrist frame."""
-    robot, rod = env.scene["robot"], env.scene["rod"].data.root_pos_w.torch
-    wrist = robot.data.body_link_pose_w.torch[:, robot.find_bodies("arm0_link_wr1")[0][0]]
-    return math_utils.quat_apply_inverse(wrist[:, 3:], rod - wrist[:, :3])
-
-
 def asset_axis_w(env: ManagerBasedEnv, asset_cfg: SceneEntityCfg, axis: int) -> torch.Tensor:
     """Direction of one of the axes of an asset in the world frame."""
     return math_utils.matrix_from_quat(env.scene[asset_cfg.name].data.root_quat_w.torch)[..., axis]
@@ -100,8 +83,3 @@ def asset_velocity(env: ManagerBasedEnv, asset_cfg: SceneEntityCfg) -> torch.Ten
     data = env.scene[asset_cfg.name].data
     linear = math_utils.quat_apply_inverse(yaw, data.root_lin_vel_w.torch)
     return torch.cat([linear, math_utils.quat_apply_inverse(yaw, data.root_ang_vel_w.torch)], dim=1)
-
-
-def action_ignored(env: ManagerBasedEnv, action_name: str) -> torch.Tensor:
-    """One while the controller ignores the actions after a reset."""
-    return env.action_manager.get_term(action_name).ignores_actions.float().unsqueeze(1)

@@ -31,10 +31,9 @@ gym.register(
     },
 )
 
-for _task, _module, _config, _agent in (
-    ("Push-Box", "push_env_cfg", "SpotPushEnvCfg", "SpotSGSPPORunnerCfg"),
-    ("Tire", "tire_env_cfg", "SpotTireEnvCfg", "SpotSGSPPORunnerCfg"),
-    ("NIST-Rod", "nist_env_cfg", "SpotNISTRodEnvCfg", "SpotNISTPPORunnerCfg"),
+for _task, _module, _config in (
+    ("Push-Box", "push_env_cfg", "SpotPushEnvCfg"),
+    ("Tire", "tire_env_cfg", "SpotTireEnvCfg"),
 ):
     for _suffix, _variant in (("", ""), ("-Play", "_PLAY")):
         gym.register(
@@ -43,6 +42,6 @@ for _task, _module, _config, _agent in (
             disable_env_checker=True,
             kwargs={
                 "env_cfg_entry_point": f"{__name__}.{_module}:{_config}{_variant}",
-                "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:{_agent}",
+                "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:SpotSGSPPORunnerCfg",
             },
         )

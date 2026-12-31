@@ -26,6 +26,7 @@ from .sgs_env_cfg import (
     SGSEventCfg,
     SGSTerminationsCfg,
     SpotSGSEnvCfg,
+    mocap,
     object_friction,
     object_reset,
     reset_bank,
@@ -84,7 +85,7 @@ class PushSceneCfg(SpotReachSceneCfg):
 class PushObservationsCfg(ObservationsCfg):
     @configclass
     class PolicyCfg(ObservationsCfg.PolicyCfg):
-        goal_axis = ObsTerm(func=mdp.goal_axis)
+        goal_axis = ObsTerm(func=mdp.goal_axis, noise=mocap(0.005, 0.02))
 
     @configclass
     class CriticCfg(PolicyCfg):

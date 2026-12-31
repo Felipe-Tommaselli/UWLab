@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from isaaclab.managers import ManagerTermBase, SceneEntityCfg, TerminationTermCfg
 
-from .observations import asset_axis_w, rod_from_wrist
+from .observations import asset_axis_w
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
@@ -52,9 +52,3 @@ class object_at_goal(ManagerTermBase):
             there &= asset_axis_w(env, asset_cfg, 0)[:, 0] > math.cos(max_turn)
         self.steps = torch.where(there, self.steps + 1, 0)
         return there & (self.steps * env.step_dt >= hold_s - 1e-6)
-
-
-def rod_lost(env: ManagerBasedRLEnv, distance_range: tuple[float, float]) -> torch.Tensor:
-    """Terminate when the rod left the jaw or was pushed too far into it, because the jaw never opens to grasp it again."""
-    distance = torch.linalg.norm(rod_from_wrist(env), dim=1)
-    return (distance < distance_range[0]) | (distance > distance_range[1])
