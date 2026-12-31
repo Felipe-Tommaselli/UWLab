@@ -80,12 +80,14 @@ def reset_root_around_asset(
     bearing_range: tuple[float, float],
     heading_range: tuple[float, float],
     falling_axis: int | None = None,
+    hand_cfg: SceneEntityCfg | None = None,
     asset_cfg: SceneEntityCfg = SceneEntityCfg("robot"),
 ):
     """Place the robot around an asset and facing it.
 
     A bearing of zero puts the robot on the far side of the asset from the goal at the environment origin. For a tilted
-    disk, given its axis, it is the side to which the disk falls. The heading is the deviation from facing the asset.
+    disk, given its axis, it is the side to which the disk falls. The heading is the deviation from facing the asset. With a hand, the distance is the one of the hand,
+    whose pose must have been solved with the robot at its default pose.
     """
     robot, target = env.scene[asset_cfg.name], env.scene[target_cfg.name]
     origin, center = env.scene.env_origins[env_ids], target.data.root_pos_w.torch[env_ids]
@@ -103,6 +105,11 @@ def reset_root_around_asset(
     pos[:, 1] = center[:, 1] - distance * torch.sin(bearing)
     zero = torch.zeros_like(bearing)
     quat = math_utils.quat_from_euler_xyz(zero, zero, bearing + heading)
+    if hand_cfg is not None:
+        hand = (
+            robot.data.body_link_pos_w.torch[env_ids, hand_cfg.body_ids[0]] - robot.data.root_link_pos_w.torch[env_ids]
+        )
+        pos[:, :2] -= math_utils.quat_apply(quat, hand)[:, :2]
     robot.write_root_pose_to_sim_index(root_pose=torch.cat([pos, quat], dim=1), env_ids=env_ids)
     robot.write_root_velocity_to_sim_index(
         root_velocity=torch.zeros(len(env_ids), 6, device=env.device), env_ids=env_ids
@@ -113,22 +120,35 @@ class settled_strategy_chooser(reset_strategy_chooser):
     """Runs the reset strategies, then lets the controller hold still for a while.
 
     What is left is physically possible: overlaps are pushed out and objects rest on the floor or against the robot.
+    The explored strategies first hold random commands, which finds states between those that are easy to describe.
     """
 
-    settle_s = 2.0
+    explore_s, settle_s = 1.5, 2.0
 
-    def __call__(self, env: ManagerBasedRLEnv, env_ids: torch.Tensor, strategies: dict):
+    def __call__(self, env: ManagerBasedRLEnv, env_ids: torch.Tensor, strategies: dict, explored: tuple[str, ...] = ()):
         wbc = env.action_manager.get_term("wbc")
         env.scene.reset(env_ids)
         super().__call__(env, env_ids, strategies)
         wbc.reset(env_ids)
-        for _ in range(round(self.settle_s / env.step_dt)):
-            wbc.process_actions(torch.zeros_like(wbc.raw_actions))
+        rows = torch.tensor([name in explored for name in self.names], device=env.device)[self.term_samples]
+        random = (2.0 * torch.rand_like(wbc.raw_actions) - 1.0) * rows.unsqueeze(1)
+        steps = round(self.explore_s / env.step_dt) * bool(explored)
+        for step in range(steps + round(self.settle_s / env.step_dt)):
+            wbc.process_actions(random * (step < steps))
             for _ in range(env.cfg.decimation):
                 wbc.apply_actions()
                 env.scene.write_data_to_sim()
                 env.sim.step(render=False)
                 env.scene.update(env.physics_dt)
+        if explored:
+            # the commands carried the object away from the goal
+            robot, thing = env.scene["robot"], env.scene["object"]
+            shift = (thing.data.root_pos_w.torch - env.scene.env_origins) * rows.unsqueeze(1)
+            shift[:, 2] = 0.0
+            for asset in (robot, thing):
+                pose = asset.data.root_link_pose_w.torch.clone()
+                pose[:, :3] -= shift
+                asset.write_root_pose_to_sim_index(root_pose=pose)
         # the actuators and the solver of a robot that blew up would spoil the next state
         env.scene.reset(env_ids)
         clear_solver(env, ~torch.isfinite(env.scene["robot"].data.joint_pos.torch).all(dim=1))

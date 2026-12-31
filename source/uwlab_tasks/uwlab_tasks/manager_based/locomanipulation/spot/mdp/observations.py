@@ -41,6 +41,11 @@ def ee_orientation(env: ManagerBasedEnv, action_name: str) -> torch.Tensor:
     return math_utils.matrix_from_quat(quat)[..., :2].transpose(1, 2).flatten(1)
 
 
+def smoothed_action(env: ManagerBasedEnv, action_name: str) -> torch.Tensor:
+    """Command in effect, between -1 and 1."""
+    return env.action_manager.get_term(action_name).smoothed_actions
+
+
 def ee_goal_orientation(env: ManagerBasedEnv, action_name: str) -> torch.Tensor:
     """First two columns of the commanded wrist rotation in the task frame."""
     quat = env.action_manager.get_term(action_name).ee_goal_quat
@@ -55,6 +60,12 @@ def asset_position(env: ManagerBasedEnv, action_name: str, asset_cfg: SceneEntit
 def goal_position(env: ManagerBasedEnv, action_name: str) -> torch.Tensor:
     """Horizontal position of the goal, which is the environment origin, in the task frame."""
     return env.action_manager.get_term(action_name).to_task_frame(env.scene.env_origins)[:, :2]
+
+
+def goal_axis(env: ManagerBasedEnv) -> torch.Tensor:
+    """Heading of the goal, which is the x axis of the environment, in the orientation of the task frame."""
+    yaw = math_utils.yaw_quat(env.scene["robot"].data.root_link_quat_w.torch)
+    return math_utils.quat_apply_inverse(yaw, yaw.new_tensor([1.0, 0.0, 0.0]).expand(env.num_envs, 3))
 
 
 def seat_from_rod(env: ManagerBasedEnv) -> torch.Tensor:

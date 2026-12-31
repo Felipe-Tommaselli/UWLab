@@ -52,6 +52,9 @@ class WholeBodyActionCfg(ActionTermCfg):
     Zero removes the three actions. Faster trains height within 0.52 to 0.60 m and never roll or pitch.
     """
 
+    smoothing: float = 0.0
+    """Share of the last command kept by the next one, so that independent noise on the actions adds up to motion."""
+
     warmup_s: float = 0.0
     """Time after a reset in which the actions are ignored while the controller's memory fills."""
 
@@ -95,58 +98,61 @@ class WholeBodyAction(ActionTerm):
 
     def __init__(self, cfg: WholeBodyActionCfg, env: ManagerBasedEnv):
         super().__init__(cfg, env)
-        with open(os.path.join(cfg.policy_dir, "policy.yaml")) as file:
-            contract = yaml.safe_load(file)
-        model = os.path.join(cfg.policy_dir, contract["model"]["file"])
-        assert contract["contract_version"] in (3, 4)
-        period = contract["control"]["period_s"]
-        assert math.isclose(period, cfg.controller_decimation * env.physics_dt)
         assert env.cfg.decimation % cfg.controller_decimation == 0
-        self._dt = period
-
-        names = [name.replace("arm_", "arm0_") for name in contract["outputs"]["actions_output"]["layout"]]
-        self._joint_ids, _ = self._asset.find_joints(names, preserve_order=True)
+        self._dt = cfg.controller_decimation * env.physics_dt
         self._gripper_id = self._asset.find_bodies("arm0_link_fngr")[0][0]
         self._wrist_id = self._asset.find_bodies("arm0_link_wr1")[0][0]
+        self._load_policy()
 
-        def tensor(values):
-            return torch.tensor(values, dtype=torch.float32, device=self.device)
+        self._velocity_scale = self._tensor(cfg.max_velocity)
+        self._ee_lower, self._ee_upper = self._tensor(cfg.ee_lower), self._tensor(cfg.ee_upper)
+        self._ee_home = None if cfg.ee_home is None else self._tensor(cfg.ee_home)
+        self._body_scale = self._tensor(cfg.max_body_posture)
+        self._body_command = self._body_home.repeat(self.num_envs, 1)
+        self._raw_actions = torch.zeros(self.num_envs, self.action_dim, device=self.device)
+        self._processed_actions = torch.zeros_like(self._raw_actions)
+        self.smoothed_actions = torch.zeros_like(self._raw_actions)
+        self._targets = torch.zeros(self.num_envs, len(self._joint_ids), device=self.device)
+        self.ee_goal = torch.zeros(self.num_envs, 3, device=self.device)
+        self.ee_goal_quat = self._ee_home_quat.repeat(self.num_envs, 1)
+        self._counter = env.cfg.decimation
 
+    def _tensor(self, values) -> torch.Tensor:
+        return torch.tensor(values, dtype=torch.float32, device=self.device)
+
+    def _load_policy(self):
+        with open(os.path.join(self.cfg.policy_dir, "policy.yaml")) as file:
+            contract = yaml.safe_load(file)
+        assert contract["contract_version"] in (3, 4)
+        assert math.isclose(contract["control"]["period_s"], self._dt)
+        names = [name.replace("arm_", "arm0_") for name in contract["outputs"]["actions_output"]["layout"]]
+        self._joint_ids, _ = self._asset.find_joints(names, preserve_order=True)
+
+        model = os.path.join(self.cfg.policy_dir, contract["model"]["file"])
         self._network = WholeBodyNetwork(model, self.num_envs, self.device)
         self.height = contract["observations"]["height_command"]
+        self._body_home = self._tensor([self.height, *contract["observations"]["base_orientation_command"]])
         self._gait = contract["gait"]
-        self._phase_offsets = tensor(self._gait["phase_offsets"])
-        self._leg_scales = tensor(contract["actions"]["scales"])
-        self._leg_offsets = tensor(contract["actions"]["reference_joint_positions"])
+        self._phase_offsets = self._tensor(self._gait["phase_offsets"])
+        self._leg_scales = self._tensor(contract["actions"]["scales"])
+        self._leg_offsets = self._tensor(contract["actions"]["reference_joint_positions"])
         self._arm_scale = contract["arm_step"]["delta_scale"]
         ee = contract["ee_command"]
         self._ee_speed = sum(ee["speed_range"]) / 2
         self._turn_radius = ee.get("turn_radius", 0.0)
         self._lead = sum(ee["lead_range_s"]) / 2
-        self._twist_clip = tensor(ee["twist_clip"]).repeat_interleave(3)
+        self._twist_clip = self._tensor(ee["twist_clip"]).repeat_interleave(3)
         front = next(pose for pose in ee["goal_poses"] if pose["index"] == 56)
-        self._ee_home_quat = math_utils.normalize(tensor(front["quaternion"]))
-        self._velocity_scale = tensor(cfg.max_velocity)
-        self._ee_lower, self._ee_upper = tensor(cfg.ee_lower), tensor(cfg.ee_upper)
-        self._ee_home = None if cfg.ee_home is None else tensor(cfg.ee_home)
-        self._body_home = tensor([self.height, *contract["observations"]["base_orientation_command"]])
-        self._body_scale = tensor(cfg.max_body_posture)
-        self._body_command = self._body_home.repeat(self.num_envs, 1)
-        self._stow = torch.zeros(self.num_envs, 1, device=self.device)
+        self._ee_home_quat = math_utils.normalize(self._tensor(front["quaternion"]))
 
-        self._raw_actions = torch.zeros(self.num_envs, self.action_dim, device=self.device)
-        self._processed_actions = torch.zeros_like(self._raw_actions)
+        self._stow = torch.zeros(self.num_envs, 1, device=self.device)
         self._last_output = torch.zeros(self.num_envs, len(names), device=self.device)
-        self._targets = torch.zeros_like(self._last_output)
-        self.ee_goal = torch.zeros(self.num_envs, 3, device=self.device)
-        self.ee_goal_quat = self._ee_home_quat.repeat(self.num_envs, 1)
-        self._start_pos = torch.zeros_like(self.ee_goal)
-        self._start_quat = self.ee_goal_quat.clone()
+        self._start_pos = torch.zeros(self.num_envs, 3, device=self.device)
+        self._start_quat = self._ee_home_quat.repeat(self.num_envs, 1)
         self._elapsed = torch.zeros(self.num_envs, 1, device=self.device)
         self._duration = torch.ones(self.num_envs, 1, device=self.device)
         self._phase = torch.zeros(self.num_envs, 1, device=self.device)
         self._starting = torch.ones(self.num_envs, dtype=torch.bool, device=self.device)
-        self._counter = env.cfg.decimation
 
     @property
     def action_dim(self) -> int:
@@ -194,6 +200,10 @@ class WholeBodyAction(ActionTerm):
         # an ignored action must not reach the last action observation nor the action penalties
         self._env.action_manager.action[self.ignores_actions] = 0.0
         actions = actions.clamp(-1.0, 1.0) * ~self.ignores_actions.unsqueeze(1)
+        # the noise keeps its size, a constant action adds up to a faster command
+        smoothing = self.cfg.smoothing
+        actions = smoothing * self.smoothed_actions + math.sqrt(1.0 - smoothing**2) * actions
+        self.smoothed_actions = actions = actions.clamp(-1.0, 1.0)
         velocity = actions[:, :3] * self._velocity_scale
         moving = torch.linalg.norm(velocity, dim=1, keepdim=True) >= self.cfg.velocity_deadband
         self._processed_actions[:, :3] = velocity * moving
@@ -214,12 +224,16 @@ class WholeBodyAction(ActionTerm):
         env_ids = slice(None) if env_ids is None else env_ids
         self._raw_actions[env_ids] = 0.0
         self._processed_actions[env_ids] = 0.0
-        self._network.hidden[:, env_ids] = 0.0
-        self._last_output[env_ids] = 0.0
-        self._phase[env_ids] = 0.0
+        self.smoothed_actions[env_ids] = 0.0
         held = self._ee_home is None
         self.ee_goal[env_ids] = self.ee_pos[env_ids] if held else self._ee_home
         self.ee_goal_quat[env_ids] = self.ee_quat[env_ids] if held else self._ee_home_quat
+        self._reset_policy(env_ids)
+
+    def _reset_policy(self, env_ids: Sequence[int] | slice):
+        self._network.hidden[:, env_ids] = 0.0
+        self._last_output[env_ids] = 0.0
+        self._phase[env_ids] = 0.0
         # the approach to the first goal starts at the gripper pose measured by the next controller step
         self._starting[env_ids] = True
 

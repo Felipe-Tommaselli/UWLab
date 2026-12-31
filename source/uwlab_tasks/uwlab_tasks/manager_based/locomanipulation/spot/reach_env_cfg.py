@@ -75,7 +75,8 @@ SPOT_WBC_CFG.actuators["spot_arm"] = ImplicitActuatorCfg(
     },
     damping={"arm0_(sh0|el0)": 10.2, "arm0_sh1": 15.3, "arm0_(el1|wr0|wr1)": 2.04, "arm0_f1x": 0.32},
     armature={"arm0_(sh0|sh1|el0|el1|wr0|wr1)": 0.01, "arm0_f1x": 0.001},
-    joint_effort_limit={"arm0_(sh0|el0)": 90.9, "arm0_sh1": 181.8, "arm0_(el1|wr0|wr1)": 30.3, "arm0_f1x": 15.32},
+    # torque limits of the Spot Arm manual
+    joint_effort_limit={"arm0_(sh0|sh1|el0)": 90.0, "arm0_(el1|wr0|wr1)": 23.0, "arm0_f1x": 11.0},
 )
 
 
@@ -84,7 +85,7 @@ class PhysicsCfg(PresetCfg):
     # Contacts as stiff as in the controller's training. Softer ones let the feet creep until a standing robot falls.
     newton_mjwarp = NewtonCfg(
         solver_cfg=MJWarpSolverCfg(
-            njmax=260,
+            njmax=180,
             nconmax=64,
             cone="pyramidal",
             impratio=10,
@@ -113,10 +114,13 @@ class SpotReachSceneCfg(InteractiveSceneCfg):
 
 @configclass
 class ActionsCfg:
-    wbc = mdp.WholeBodyActionCfg(
+    wbc = mdp.RelicActionCfg(
         asset_name="robot",
-        policy_dir="../spot-wbc/policies/wrist",
+        policy_dir="../spot-wbc/policies/relic",
         controller_decimation=4,
+        max_velocity=(0.8, 0.5, 0.8),
+        max_ee_speed=0.3,
+        ee_home=None,
     )
 
 
@@ -192,7 +196,7 @@ class EventCfg:
         mode="reset",
         params={"pose_range": {"yaw": (-3.14, 3.14)}, "velocity_range": {}},
     )
-    reset_joints = EventTerm(func=mdp.reset_joints_to_poses, mode="reset", params={"poses": [ARM_STOWED, ARM_READY]})
+    reset_joints = EventTerm(func=mdp.reset_joints_to_poses, mode="reset", params={"poses": [ARM_READY]})
     push = EventTerm(
         func=mdp.push_by_setting_velocity,
         mode="interval",

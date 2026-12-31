@@ -6,6 +6,7 @@
 import itertools
 import math
 import numpy as np
+import torch
 from typing import TYPE_CHECKING
 
 import isaaclab.sim as sim_utils
@@ -31,6 +32,7 @@ from .sgs_env_cfg import (
 )
 
 if TYPE_CHECKING:
+    from isaaclab.envs import ManagerBasedRLEnv
     from pxr import Usd
 
 # Cross-section (radius, height) of the hollow car tire of https://sumo.rai-inst.com: a tread and two side walls, whose
@@ -39,12 +41,12 @@ RADIUS, WIDTH = 0.338, 0.35
 TREAD = ((0.312, -0.13), (0.331, -0.13), (RADIUS, -0.10), (RADIUS, 0.10), (0.331, 0.13), (0.312, 0.13))
 WALL = ((0.246, 0.13), (0.331, 0.13), (0.305, WIDTH / 2), (0.246, WIDTH / 2))
 SECTIONS = (TREAD, WALL, tuple((radius, -height) for radius, height in WALL))
-MASS_RANGE = (5.0, 8.0)
-SECTORS, ARC_POINTS = 8, 8
+MASS_RANGE = (5.0, 16.0)
+SECTORS, ARC_POINTS = 6, 8
 
 GRIPPER = {"x": (0.55, 0.85), "y": (-0.3, 0.3), "z": (-0.35, 0.2), "pitch": (0.0, math.pi / 2)}
-# low enough for a falling tire to end up leaning on the arm
-LOW_GRIPPER = {**GRIPPER, "z": (-0.35, -0.15)}
+# pointing down, with the fingertip between the floor and the top of a flat tire
+LOW_GRIPPER = {"x": (0.55, 0.85), "y": (-0.2, 0.2), "z": (-0.3, 0.0), "pitch": (0.8, math.pi / 2)}
 
 
 @sim_utils.clone
@@ -102,6 +104,11 @@ class TireSceneCfg(SpotReachSceneCfg):
 
 @configclass
 class TireTerminationsCfg(SGSTerminationsCfg):
+    # the safety stop of spot-wbc freezes the robot here
+    hip_limit = DoneTerm(
+        func=base_mdp.joint_pos_out_of_manual_limit,
+        params={"bounds": (-0.7, 0.7), "asset_cfg": SceneEntityCfg("robot", joint_names=[".*_hx"])},
+    )
     success = DoneTerm(
         func=mdp.object_at_goal,
         params={"asset_cfg": SceneEntityCfg("object"), "distance": 0.3, "speed": 0.1, "hold_s": 1.0, "level_axis": 2},
@@ -109,8 +116,24 @@ class TireTerminationsCfg(SGSTerminationsCfg):
 
 
 FLAT = ((WIDTH / 2, WIDTH / 2), (0.0, 0.0))
-TILTED = ((math.hypot(RADIUS, WIDTH / 2),) * 2, (0.3, math.pi - 0.3))
+TILTED = ((math.hypot(RADIUS, WIDTH / 2),) * 2, (0.1, 1.1))
 UPRIGHT = ((RADIUS, RADIUS), (math.pi / 2, math.pi / 2))
+
+
+PROPPED = ("leaning", "lifted")
+
+
+def _hooked() -> list[EventTerm]:
+    """The hand points into the hole of a flat tire."""
+    return [object_reset(0.1, *FLAT), *robot_reset((-0.2, 0.2), math.pi, 0.3, LOW_GRIPPER, hand=True)]
+
+
+def tire_propped(env: "ManagerBasedRLEnv", env_ids: torch.Tensor) -> torch.Tensor:
+    """Accept leaning and lifted starts only if the tire is off the floor."""
+    chooser = env.event_manager.get_term_cfg("reset_positioning").params["reset_term"].func
+    expected = torch.tensor([name in PROPPED for name in chooser.names], device=env.device)[chooser.term_samples]
+    tilted = mdp.asset_axis_w(env, SceneEntityCfg("object"), 2)[:, 2].abs() < math.cos(0.1)
+    return (tilted | ~expected)[env_ids]
 
 
 @configclass
@@ -124,15 +147,22 @@ class TireEventCfg(SGSEventCfg):
             "operation": "abs",
         },
     )
-    object_friction = object_friction((0.5, 1.15))
+    object_friction = object_friction((0.3, 1.15))
     reset_positioning = reset_bank(
         {
             "upright": [object_reset(1.0, *UPRIGHT), *robot_reset((0.8, 1.2), math.pi, 0.3, GRIPPER)],
-            "leaning": [object_reset(0.1, *TILTED), *robot_reset((0.7, 1.1), 0.5, 0.2, LOW_GRIPPER, falling_axis=2)],
+            "leaning": [
+                object_reset(0.1, *TILTED),
+                *robot_reset((0.0, 0.35), 0.5, 0.2, LOW_GRIPPER, falling_axis=2, hand=True),
+            ],
+            "lifted": _hooked(),
+            "hooked": _hooked(),
+            "near": [object_reset(0.5, *FLAT), *robot_reset((0.7, 1.3), math.pi, 0.5, GRIPPER)],
             "anywhere": [object_reset(1.0, *FLAT), *robot_reset((1.0, 2.0), math.pi, math.pi, GRIPPER)],
         },
         ["robot", "object"],
-        {"rests": mdp.object_rests_unsolved},
+        {"rests": mdp.object_rests_unsolved, "propped": tire_propped},
+        explored=("lifted",),
     )
 
 
@@ -140,12 +170,14 @@ class TireEventCfg(SGSEventCfg):
 class SpotTireEnvCfg(SpotSGSEnvCfg):
     """Stand a car tire up and bring it to the goal."""
 
-    scene: TireSceneCfg = TireSceneCfg(num_envs=2048, env_spacing=8.0)
+    scene: TireSceneCfg = TireSceneCfg(num_envs=4096, env_spacing=8.0)
     terminations: TireTerminationsCfg = TireTerminationsCfg()
     events: TireEventCfg = TireEventCfg()
 
     def __post_init__(self):
         super().__post_init__()
+        # a hand inside the tire makes many contacts
+        self.sim.physics.newton_mjwarp.solver_cfg.njmax = 320
         # the tire is symmetric around its axis
         self.observations.policy.object_axis.params["axis"] = 2
         self.observations.critic.object_axis.params["axis"] = 2

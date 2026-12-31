@@ -50,9 +50,11 @@ def object_friction(mu_range: tuple[float, float]) -> EventTerm:
     )
 
 
-def object_reset(xy: float, z: tuple[float, float], roll: tuple[float, float] = (0.0, 0.0)) -> EventTerm:
+def object_reset(
+    xy: float, z: tuple[float, float], roll: tuple[float, float] = (0.0, 0.0), yaw: float = math.pi
+) -> EventTerm:
     """Drop the object anywhere in a square around the goal."""
-    pose = {"x": (-xy, xy), "y": (-xy, xy), "z": z, "roll": roll, "yaw": (-math.pi, math.pi)}
+    pose = {"x": (-xy, xy), "y": (-xy, xy), "z": z, "roll": roll, "yaw": (-yaw, yaw)}
     return EventTerm(
         func=base_mdp.reset_root_state_uniform,
         mode="reset",
@@ -67,8 +69,9 @@ def robot_reset(
     gripper: dict,
     target: str = "object",
     falling_axis: int | None = None,
+    hand: bool = False,
 ) -> list[EventTerm]:
-    """Solve a random gripper pose, then put the robot around the target."""
+    """Solve a random gripper pose, then put the robot, or its hand, around the target."""
     return [
         EventTerm(
             func=base_mdp.reset_root_state_uniform, mode="reset", params={"pose_range": {}, "velocity_range": {}}
@@ -96,6 +99,7 @@ def robot_reset(
                 "bearing_range": (-bearing, bearing),
                 "heading_range": (-heading, heading),
                 "falling_axis": falling_axis,
+                "hand_cfg": SceneEntityCfg("robot", body_names="arm0_link_fngr") if hand else None,
             },
         ),
     ]
@@ -106,13 +110,16 @@ def reset_bank(
     reset_assets: list[str],
     conditions: dict,
     chooser: type = mdp.settled_strategy_chooser,
+    explored: tuple[str, ...] = (),
 ) -> EventTerm:
     """NIST reset bank over the given strategies, sampled by success rate."""
     return EventTerm(
         func=nist_mdp.reset_accumulator,
         mode="reset",
         params={
-            "reset_term": EventTerm(func=chooser, mode="reset", params={"strategies": strategies}),
+            "reset_term": EventTerm(
+                func=chooser, mode="reset", params={"strategies": strategies, "explored": explored}
+            ),
             "reset_assets": reset_assets,
             "acceptance_conditions": {"stands": mdp.robot_stands, **conditions},
             "balanced": True,
@@ -126,18 +133,17 @@ def reset_bank(
 
 @configclass
 class ActionsCfg:
-    """Wider gripper goals than Faster trains, as far as the arm follows them without falling."""
-
-    wbc = mdp.WholeBodyActionCfg(
+    wbc = mdp.RelicActionCfg(
         asset_name="robot",
-        policy_dir="../spot-wbc/policies/wrist",
+        policy_dir="../spot-wbc/policies/relic",
         controller_decimation=4,
-        max_ee_speed=0.3,
-        max_ee_turn_rate=1.0,
+        max_velocity=(0.8, 0.5, 0.8),
+        max_ee_speed=0.6,
+        max_ee_turn_rate=1.5,
+        smoothing=0.8,
         ee_lower=(0.50, -0.45, -0.50),
         ee_upper=(0.90, 0.45, 0.55),
         ee_home=None,
-        warmup_s=1.0,
     )
 
 
@@ -159,6 +165,7 @@ class ObservationsCfg:
         object_axis = ObsTerm(func=mdp.asset_axis, params={"asset_cfg": SceneEntityCfg("object"), "axis": 0})
         object_velocity = ObsTerm(func=mdp.asset_velocity, params={"asset_cfg": SceneEntityCfg("object")})
         last_action = ObsTerm(func=mdp.last_action)
+        smoothed_action = ObsTerm(func=mdp.smoothed_action, params={"action_name": "wbc"})
 
         def __post_init__(self):
             self.concatenate_terms = True
@@ -167,15 +174,8 @@ class ObservationsCfg:
     class CriticCfg(PolicyCfg):
         time_left = ObsTerm(func=nist_mdp.time_left)
 
-    @configclass
-    class WarmupCfg(ObsGroup):
-        """Marks the steps that WarmupPPO leaves out."""
-
-        ignored = ObsTerm(func=mdp.action_ignored, params={"action_name": "wbc"})
-
     policy: PolicyCfg = PolicyCfg()
     critic: CriticCfg = CriticCfg()
-    warmup: WarmupCfg = WarmupCfg()
 
 
 @configclass
@@ -227,7 +227,7 @@ class SpotSGSEnvCfg(SpotReachEnvCfg):
 
     def __post_init__(self):
         super().__post_init__()
-        self.episode_length_s = 20.0
+        self.episode_length_s = 15.0
         self.scene.robot.init_state.joint_pos = {**STAND, **ARM_READY}
         # a solver blow-up is finite but enormous for a step before it is caught
         for group in (self.observations.policy, self.observations.critic):

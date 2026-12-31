@@ -53,9 +53,10 @@ class SpotSGSPPORunnerCfg(SpotReachPPORunnerCfg):
     def __post_init__(self):
         self.obs_groups = {"actor": ["policy"], "critic": ["critic"]}
         self.actor.hidden_dims = self.critic.hidden_dims = [512, 256, 128, 64]
-        # the entropy bonus would grow a Gaussian far beyond the range in which the controller clips the actions
-        self.actor.distribution_cfg = RslRlMLPModelCfg.DistributionCfg(class_name="BetaDistribution")
-        self.algorithm.class_name = "uwlab_rl.rsl_rl.warmup_ppo:WarmupPPO"
+        # the entropy bonus grows the noise up to its limit, and larger noise knocks over what the policy handles
+        self.actor.distribution_cfg = RslRlMLPModelCfg.SquashedGaussianDistributionCfg(
+            init_std=0.25, std_range=(0.02, 0.25)
+        )
         self.algorithm.normalize_advantage_per_mini_batch = True
         self.algorithm.learning_rate = 1.0e-4
         self.algorithm.entropy_coef = 6e-3
@@ -66,6 +67,7 @@ class SpotSGSPPORunnerCfg(SpotReachPPORunnerCfg):
 class SpotNISTPPORunnerCfg(SpotSGSPPORunnerCfg):
     def __post_init__(self):
         super().__post_init__()
+        self.algorithm.class_name = "uwlab_rl.rsl_rl.warmup_ppo:WarmupPPO"
         # Without success from a hovering start the noise only grows, and above 0.35 Spot shakes the rod out of the jaw
         # before it could be inserted.
         self.actor.distribution_cfg = RslRlMLPModelCfg.SquashedGaussianDistributionCfg(
