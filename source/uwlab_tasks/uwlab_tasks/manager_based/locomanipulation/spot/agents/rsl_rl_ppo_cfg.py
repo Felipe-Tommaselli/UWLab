@@ -61,15 +61,3 @@ class SpotSGSPPORunnerCfg(SpotReachPPORunnerCfg):
         self.algorithm.learning_rate = 1.0e-4
         self.algorithm.entropy_coef = 6e-3
         self.algorithm.gamma = 0.99
-
-
-@configclass
-class SpotNISTPPORunnerCfg(SpotSGSPPORunnerCfg):
-    def __post_init__(self):
-        super().__post_init__()
-        self.algorithm.class_name = "uwlab_rl.rsl_rl.warmup_ppo:WarmupPPO"
-        # Without success from a hovering start the noise only grows, and above 0.35 Spot shakes the rod out of the jaw
-        # before it could be inserted.
-        self.actor.distribution_cfg = RslRlMLPModelCfg.SquashedGaussianDistributionCfg(
-            init_std=0.3, std_range=(0.02, 0.35)
-        )

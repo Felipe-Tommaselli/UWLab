@@ -51,6 +51,16 @@ def object_friction(mu_range: tuple[float, float]) -> EventTerm:
     )
 
 
+def kick(asset: str, axes: tuple[str, ...], speed: float) -> EventTerm:
+    """Change the velocity of an asset (m/s and rad/s, per axis) every few seconds."""
+    return EventTerm(
+        func=base_mdp.push_by_setting_velocity,
+        mode="interval",
+        interval_range_s=(2.0, 4.0),
+        params={"velocity_range": {axis: (-speed, speed) for axis in axes}, "asset_cfg": SceneEntityCfg(asset)},
+    )
+
+
 def object_reset(
     xy: float, z: tuple[float, float], roll: tuple[float, float] = (0.0, 0.0), yaw: float = math.pi
 ) -> EventTerm:
@@ -110,7 +120,6 @@ def reset_bank(
     strategies: dict[str, list[EventTerm]],
     reset_assets: list[str],
     conditions: dict,
-    chooser: type = mdp.settled_strategy_chooser,
     explored: tuple[str, ...] = (),
 ) -> EventTerm:
     """NIST reset bank over the given strategies, sampled by success rate."""
@@ -119,7 +128,7 @@ def reset_bank(
         mode="reset",
         params={
             "reset_term": EventTerm(
-                func=chooser, mode="reset", params={"strategies": strategies, "explored": explored}
+                func=mdp.settled_strategy_chooser, mode="reset", params={"strategies": strategies, "explored": explored}
             ),
             "reset_assets": reset_assets,
             "acceptance_conditions": {"stands": mdp.robot_stands, **conditions},
@@ -205,8 +214,9 @@ class RewardsCfg:
         params={"asset_cfg": SceneEntityCfg("robot", joint_names=[ARM_LINKS])},
     )
     success_reward = RewTerm(func=nist_mdp.is_terminated_term, weight=100.0, params={"term_keys": ["success"]})
+    # a fall costs as much as a success is worth, unlike in the NIST tasks, whose robot cannot fall
     fail = RewTerm(
-        func=nist_mdp.is_terminated_term, weight=-1.0, params={"term_keys": ["solver_blowup", "tipped", "collapsed"]}
+        func=nist_mdp.is_terminated_term, weight=-100.0, params={"term_keys": ["solver_blowup", "tipped", "collapsed"]}
     )
 
 
@@ -214,6 +224,8 @@ class RewardsCfg:
 class SGSTerminationsCfg(TerminationsCfg):
     """Each task adds its success term."""
 
+    # spot-wbc hands the robot over to the controller of Boston Dynamics at this angle
+    tipped = DoneTerm(func=base_mdp.bad_orientation, params={"limit_angle": math.radians(30)})
     solver_blowup = DoneTerm(func=solver_blowup)
 
 
@@ -221,7 +233,9 @@ class SGSTerminationsCfg(TerminationsCfg):
 class SGSEventCfg(EventCfg):
     reset_base = None
     reset_joints = None
-    push = None
+    # kicks below 0.8 never make the robot fall, so there would be nothing to learn from them
+    push = kick("robot", ("x", "y", "z", "roll", "pitch", "yaw"), 1.0)
+    push_object = kick("object", ("x", "y"), 0.3)
     reset_positioning: EventTerm = None
 
 

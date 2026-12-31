@@ -4,8 +4,8 @@ High-level policies (10 Hz) that command a frozen low-level controller (50 Hz). 
 both in the digital twin and on the robot.
 
 The controller is [RAI's RELIC policy](https://github.com/rai-opensource/relic) for the legs, plus inverse kinematics for
-the arm (`mdp/relic_action.py`). Its license allows only non-commercial research. The postponed NIST rod still uses the
-whole-body policy of Faster (`mdp/wbc_action.py`).
+the arm (`mdp/relic_action.py`). Its license allows only non-commercial research. `mdp/wbc_action.py` runs
+the whole-body policies of Faster instead.
 
 ## Tasks
 
@@ -15,7 +15,6 @@ whole-body policy of Faster (`mdp/wbc_action.py`).
 | `UW-Push-Box-Arm-Spot-v0` | robot 2 to 4 m from the box, box up to 2 m from the goal | 98.8% | 24 of 24 |
 | `UW-Tire-Arm-Spot-v0` | flat on the floor | 98.8% | 24 of 24, at 15.3 kg 47 of 48 |
 | | upright | 97.0% | 16 of 24, at 15.3 kg 16 of 24 |
-| `UW-NIST-Rod-Arm-Spot-v0` | | postponed | not run |
 
 The box must end within 15 cm and 15 degrees of its goal: the red arrow on the box points like the green one on the floor.
 The twin's tire weighs 6.5 kg unless noted.
@@ -51,6 +50,9 @@ solves about half of the time.
 The box needs only `behind`, `turn` (at the goal, wrong heading), `around` and `anywhere`. All starts settle for 2 s with the controller holding still. The bank
 is built at every launch and is not saved.
 
+Every 2 to 4 seconds the robot is kicked by up to 1 m/s and 1 rad/s per axis, and the object by up to 0.3 m/s. A tilt of 30
+degrees ends the episode, because spot-wbc then hands the robot over to the controller of Boston Dynamics.
+
 ## What we change from UWLab
 
 Box and tire use the NIST rod setup of UWLab: rewards, PPO settings and SGS, except for:
@@ -65,7 +67,7 @@ Box and tire use the NIST rod setup of UWLab: rewards, PPO settings and SGS, exc
 | Gravity | grows during training | always on | Spot has to walk |
 | Actions | arm and gripper | base and gripper-goal velocity | the controller moves the joints |
 | Observations | point clouds | object poses with motion capture errors | simplest start |
-| Physics | 100 Hz, 8 substeps | 200 Hz, 1 substep (rod 2); box 150 Hz | as in the controller's training; faster |
+| Physics | 100 Hz, 8 substeps | 200 Hz, 1 substep; box 150 Hz | as in the controller's training; faster |
 
 Reach is separate: shaped rewards and hand-picked PPO settings.
 

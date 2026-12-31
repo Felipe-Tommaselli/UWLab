@@ -6,24 +6,18 @@
 from __future__ import annotations
 
 import torch
-from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 import isaaclab.utils.math as math_utils
-from isaaclab.managers import ManagerTermBase, SceneEntityCfg
+from isaaclab.managers import SceneEntityCfg
 
 from uwlab_tasks.manager_based.manipulation.newton_safety import clear_solver
-from uwlab_tasks.manager_based.manipulation.nist.assembly_keypoints import NIST_BOARD, ROD_16MM
 from uwlab_tasks.manager_based.manipulation.nist.mdp.events import reset_strategy_chooser
 
-from .observations import asset_axis_w, rod_from_wrist
+from .observations import asset_axis_w
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedEnv, ManagerBasedRLEnv
-    from isaaclab.managers import EventTermCfg
-
-RIM_HEIGHT = 0.024
-"""Height (m) of the rim of the hole for the NIST rod over its seat."""
 
 
 def add_rear_payload(
@@ -169,68 +163,3 @@ def object_rests_unsolved(env: ManagerBasedRLEnv, env_ids: torch.Tensor) -> torc
     solved = success.func(env, **{**success.params, "hold_s": 0.0})
     resting = torch.linalg.norm(data.root_lin_vel_w.torch, dim=1) < 0.05
     return (resting & ~solved & (torch.linalg.norm(offset[:, :2], dim=1) < 2.2))[env_ids]
-
-
-class board_under_rod_chooser(settled_strategy_chooser):
-    """Puts the board under the held rod once the robot is settled, because the arm sags by more than the clearance."""
-
-    # height of the tip over the seat and largest distance from the axis of the hole (m)
-    places = {
-        "inserted": ((0.0, RIM_HEIGHT), 0.0),
-        "hover": ((RIM_HEIGHT + 0.001, 0.08), 0.005),
-        "far": ((0.05, 0.10), 1.0),
-    }
-
-    def __call__(self, env: ManagerBasedRLEnv, env_ids: torch.Tensor, strategies: dict):
-        super().__call__(env, env_ids, strategies)
-        ranges = torch.tensor([(*self.places[name][0], self.places[name][1]) for name in self.names])
-        low, high, radius = ranges.to(env.device)[self.term_samples].unbind(1)
-        sample = torch.rand(env.num_envs, 3, device=env.device)
-        angle = 2.0 * torch.pi * sample[:, 0]
-        # most of the free rods start close to the hole, where a noisy policy finds it first
-        sample = torch.where(radius[:, None] > 0.0, sample.square(), sample)
-        seat, _ = ROD_16MM.assembled_offset.apply(env.scene["rod"])
-        seat[:, 0] += radius * sample[:, 1] * torch.cos(angle)
-        seat[:, 1] += radius * sample[:, 1] * torch.sin(angle)
-        seat[:, 2] -= low + (high - low) * sample[:, 2]
-        pose = NIST_BOARD.assembled_offset.subtract(seat, math_utils.random_yaw_orientation(env.num_envs, env.device))
-        env.scene["nistboard"].write_root_pose_to_sim_index(root_pose=torch.cat(pose, dim=1))
-
-
-class board_follows_rod(ManagerTermBase):
-    """Keeps the board where the reset put it under a free rod, while the controller ignores the actions.
-
-    The gripper moves by centimeters while the controller fills its memory, so the policy would never start near the hole.
-    """
-
-    def __init__(self, cfg: EventTermCfg, env: ManagerBasedRLEnv):
-        super().__init__(cfg, env)
-        self.offset = torch.zeros(env.num_envs, 3, device=env.device)
-        self.free = torch.zeros(env.num_envs, dtype=torch.bool, device=env.device)
-
-    def _tip(self) -> torch.Tensor:
-        return ROD_16MM.assembled_offset.apply(self._env.scene["rod"])[0]
-
-    def reset(self, env_ids: Sequence[int] | None = None):
-        board = self._env.scene["nistboard"]
-        seat = NIST_BOARD.assembled_offset.apply(board)[0]
-        self.offset[env_ids] = (board.data.root_pos_w.torch - self._tip())[env_ids]
-        self.free[env_ids] = (self._tip() - seat)[env_ids, 2] > RIM_HEIGHT
-
-    def __call__(self, env: ManagerBasedRLEnv, env_ids: torch.Tensor, action_name: str):
-        warmup_s = env.action_manager.get_term(action_name).cfg.warmup_s
-        # up to the state from which the policy acts for the first time
-        ids = ((env.episode_length_buf * env.step_dt < warmup_s + 1e-6) & self.free).nonzero().flatten()
-        board = env.scene["nistboard"]
-        pose = board.data.root_pose_w.torch[ids].clone()
-        pose[:, :3] = (self._tip() + self.offset)[ids]
-        board.write_root_pose_to_sim_index(root_pose=pose, env_ids=ids)
-
-
-def rod_held_straight(
-    env: ManagerBasedRLEnv, env_ids: torch.Tensor, grasp: tuple[float, float, float] = (0.243, 0.0, -0.027)
-) -> torch.Tensor:
-    """Accept states in which the rod is still in the jaw, at the given position in the wrist frame, and vertical."""
-    held = rod_from_wrist(env)
-    slip = torch.linalg.norm(held - held.new_tensor(grasp), dim=1)
-    return ((slip < 0.015) & (asset_axis_w(env, SceneEntityCfg("rod"), 2)[:, 2] > 0.9995))[env_ids]

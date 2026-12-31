@@ -58,9 +58,6 @@ class WholeBodyActionCfg(ActionTermCfg):
     max_delay: int = 0
     """Most controller steps by which a command arrives late, drawn for every command."""
 
-    warmup_s: float = 0.0
-    """Time after a reset in which the actions are ignored while the controller's memory fills."""
-
 
 class WholeBodyNetwork:
     """Batched PufferLib MinGRU using Faster's exported weights on the simulation's Torch stream."""
@@ -191,11 +188,6 @@ class WholeBodyAction(ActionTerm):
         wrist_quat = self._asset.data.body_link_quat_w.torch[:, self._wrist_id]
         return math_utils.quat_mul(math_utils.quat_conjugate(yaw_quat), wrist_quat)
 
-    @property
-    def ignores_actions(self) -> torch.Tensor:
-        """Whether the controller is still filling its memory after a reset."""
-        return self._env.episode_length_buf * self._env.step_dt < self.cfg.warmup_s - 1e-6
-
     def process_actions(self, actions: torch.Tensor):
         assert (
             self._counter == self._env.cfg.decimation
@@ -203,9 +195,7 @@ class WholeBodyAction(ActionTerm):
         self._counter = 0
         self._delay.random_(self.cfg.max_delay + 1)
         self._raw_actions[:] = actions
-        # an ignored action must not reach the last action observation nor the action penalties
-        self._env.action_manager.action[self.ignores_actions] = 0.0
-        actions = actions.clamp(-1.0, 1.0) * ~self.ignores_actions.unsqueeze(1)
+        actions = actions.clamp(-1.0, 1.0)
         # the noise keeps its size, a constant action adds up to a faster command
         smoothing = self.cfg.smoothing
         actions = smoothing * self.smoothed_actions + math.sqrt(1.0 - smoothing**2) * actions
