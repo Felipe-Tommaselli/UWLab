@@ -143,18 +143,6 @@ class TireEventCfg(SGSEventCfg):
         },
     )
     object_friction = object_friction((0.3, 1.15))
-    push = EventTerm(
-        func=base_mdp.push_by_setting_velocity,
-        mode="interval",
-        interval_range_s=(2.0, 4.0),
-        params={"velocity_range": {"x": (-0.3, 0.3), "y": (-0.3, 0.3)}},
-    )
-    push_object = EventTerm(
-        func=base_mdp.push_by_setting_velocity,
-        mode="interval",
-        interval_range_s=(2.0, 4.0),
-        params={"velocity_range": {"x": (-0.3, 0.3), "y": (-0.3, 0.3)}, "asset_cfg": SceneEntityCfg("object")},
-    )
     reset_positioning = reset_bank(
         {
             "upright": [object_reset(1.0, *UPRIGHT), *robot_reset((0.8, 1.2), math.pi, 0.3, GRIPPER)],

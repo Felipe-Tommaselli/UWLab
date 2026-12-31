@@ -13,15 +13,14 @@ whole-body policy of Faster (`mdp/wbc_action.py`).
 |---|---|---:|---:|
 | `UW-Reach-Arm-Spot-v0` | target up to 3.4 m away | 94.8% | 4 of 4 |
 | `UW-Push-Box-Arm-Spot-v0` | robot 2 to 4 m from the box, box up to 2 m from the goal | 98.8% | 24 of 24 |
-| `UW-Tire-Arm-Spot-v0` | flat on the floor | 99.1% | 48 of 48, at 15.3 kg 46 of 48 |
-| | upright | 97.9% | 19 of 24, at 15.3 kg 16 of 24 |
+| `UW-Tire-Arm-Spot-v0` | flat on the floor | 98.8% | 24 of 24, at 15.3 kg 47 of 48 |
+| | upright | 97.0% | 16 of 24, at 15.3 kg 16 of 24 |
 | `UW-NIST-Rod-Arm-Spot-v0` | | postponed | not run |
 
 The box must end within 15 cm and 15 degrees of its goal: the red arrow on the box points like the green one on the floor.
-The twin's tire weighs 6.5 kg unless noted. The tire task kicks the robot and the tire by
-up to 0.3 m/s per axis every 2 to 4 seconds.
+The twin's tire weighs 6.5 kg unless noted.
 
-## Arm limits
+## Joint limits
 
 The controller enforces them, here and in spot-wbc, because a policy uses whatever a reward only discourages.
 
@@ -29,7 +28,8 @@ The controller enforces them, here and in spot-wbc, because a policy uses whatev
 |---|---|
 | Commanded torque | 60% of the Spot Arm manual: 54 Nm at the shoulder and elbow, 14 Nm at the wrist |
 | Elbow | bent by at least 30 degrees |
-| Other joints | 10 degrees inside their range, 20 for the shoulder pitch, which sags |
+| Hip targets of the legs | at most 0.6 rad |
+| Other arm joints | 10 degrees inside their range, 20 for the shoulder pitch, which sags |
 | Gripper goal | at most 10 cm and 0.5 rad per axis ahead of the hand |
 
 Contact can still exceed the torque limit.
