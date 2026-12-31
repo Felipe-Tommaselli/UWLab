@@ -64,14 +64,6 @@ class SpotSGSPPORunnerCfg(SpotReachPPORunnerCfg):
 
 
 @configclass
-class SpotPushPPORunnerCfg(SpotSGSPPORunnerCfg):
-    def __post_init__(self):
-        super().__post_init__()
-        # a success loses 18% of its value per second, so that short solutions pay
-        self.algorithm.gamma = 0.98
-
-
-@configclass
 class SpotNISTPPORunnerCfg(SpotSGSPPORunnerCfg):
     def __post_init__(self):
         super().__post_init__()
