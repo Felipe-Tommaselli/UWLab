@@ -62,6 +62,12 @@ def goal_position(env: ManagerBasedEnv, action_name: str) -> torch.Tensor:
     return env.action_manager.get_term(action_name).to_task_frame(env.scene.env_origins)[:, :2]
 
 
+def goal_axis(env: ManagerBasedEnv) -> torch.Tensor:
+    """Heading of the goal, which is the x axis of the environment, in the orientation of the task frame."""
+    yaw = math_utils.yaw_quat(env.scene["robot"].data.root_link_quat_w.torch)
+    return math_utils.quat_apply_inverse(yaw, yaw.new_tensor([1.0, 0.0, 0.0]).expand(env.num_envs, 3))
+
+
 def seat_from_rod(env: ManagerBasedEnv) -> torch.Tensor:
     """Offset from the tip of the rod to the seat of the hole, in the orientation of the task frame."""
     tip, _ = ROD_16MM.assembled_offset.apply(env.scene["rod"])

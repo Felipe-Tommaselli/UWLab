@@ -37,8 +37,17 @@ class RelicActionCfg(WholeBodyActionCfg):
     ee_gain: float = 3.0
     """Speed (1/s) at which a measured gripper error is closed."""
 
-    max_joint_lead: float = 0.5
-    """Largest distance (rad) of the arm targets from the measured joints, which limits the contact force."""
+    max_goal_lead: float = 0.1
+    """Largest distance (m, per axis) of the gripper goal from the measured gripper."""
+    max_goal_turn: float = 0.5
+    """Largest rotation (rad, per axis) of the gripper goal from the measured gripper."""
+    arm_lower: tuple[float, ...] = (-2.44, -2.97, 0.52, -2.62, -1.66, -2.71)
+    arm_upper: tuple[float, ...] = (2.97, 0.17, 2.97, 2.62, 1.66, 2.71)
+    """Range (rad) of the arm targets: 10 degrees inside the joint limits, 20 for the shoulder, which sags under the
+    weight of the arm, and the elbow bent by at least 30."""
+    max_joint_lead: tuple[float, ...] = (0.088, 0.365, 0.297, 0.178, 0.156, 0.169)
+    """Largest distance (rad) of the arm targets from the measured joints: 60% of the torque limits of the Spot Arm
+    manual (90 and 23 Nm), over the joint stiffness. Its wrist clutches slip at the limit."""
 
 
 class RelicAction(WholeBodyAction):
@@ -54,6 +63,8 @@ class RelicAction(WholeBodyAction):
         self._obs_joint_ids, _ = self._asset.find_joints(JOINTS, preserve_order=True)
         self._arm_body_ids, _ = self._asset.find_bodies([f"arm0_link_{n[5:]}" for n in ARM[:6]], preserve_order=True)
         self._arm_axes = self._tensor(ARM_AXES)
+        self._arm_lower, self._arm_upper = self._tensor(self.cfg.arm_lower), self._tensor(self.cfg.arm_upper)
+        self._joint_lead = self._tensor(self.cfg.max_joint_lead)
         self._leg_offsets, self._joint_offsets = self._tensor(LEG_OFFSETS), self._tensor(JOINT_OFFSETS)
 
         self.height = self.cfg.height
@@ -97,10 +108,12 @@ class RelicAction(WholeBodyAction):
         twist = torch.zeros(self.num_envs, 6, device=self.device)
         size = 6 if self.cfg.max_ee_turn_rate else 3
         twist[:, :size] = self._processed_actions[:, 3 : 3 + size]
-        self.ee_goal = (self.ee_goal + twist[:, :3] * self._dt).clamp(self._ee_lower, self._ee_upper)
-        self.ee_goal_quat = math_utils.quat_box_plus(self.ee_goal_quat, twist[:, 3:] * self._dt)
-        error = [self.ee_goal - self.ee_pos, math_utils.quat_box_minus(self.ee_goal_quat, self.ee_quat)]
-        twist += self.cfg.ee_gain * torch.cat(error, dim=1)
+        goal = (self.ee_goal + twist[:, :3] * self._dt).clamp(self._ee_lower, self._ee_upper)
+        self.ee_goal = goal.clamp(self.ee_pos - self.cfg.max_goal_lead, self.ee_pos + self.cfg.max_goal_lead)
+        goal_quat = math_utils.quat_box_plus(self.ee_goal_quat, twist[:, 3:] * self._dt)
+        turn = math_utils.quat_box_minus(goal_quat, self.ee_quat).clamp(-self.cfg.max_goal_turn, self.cfg.max_goal_turn)
+        self.ee_goal_quat = math_utils.quat_box_plus(self.ee_quat, turn)
+        twist += self.cfg.ee_gain * torch.cat([self.ee_goal - self.ee_pos, turn], dim=1)
         twist = torch.cat([twist[:, :3].clamp(-1.0, 1.0), twist[:, 3:].clamp(-3.0, 3.0)], dim=1)
 
         yaw_quat = math_utils.yaw_quat(data.root_link_quat_w.torch).unsqueeze(1).expand(-1, 6, -1)
@@ -114,9 +127,7 @@ class RelicAction(WholeBodyAction):
         gram = jacobian @ jacobian.transpose(1, 2) + 0.05**2 * torch.eye(6, device=self.device)
         step = (jacobian.transpose(1, 2) @ torch.linalg.solve(gram, twist.unsqueeze(2))).squeeze(2) * self._dt
 
-        ids = self._joint_ids[12:18]
-        measured, limits = data.joint_pos.torch[:, ids], data.joint_pos_limits.torch[:, ids]
-        targets = self._arm_targets[:, :6] + step
-        targets = targets.clamp(measured - self.cfg.max_joint_lead, measured + self.cfg.max_joint_lead)
-        self._arm_targets[:, :6] = targets.clamp(limits[..., 0], limits[..., 1])
+        measured = data.joint_pos.torch[:, self._joint_ids[12:18]]
+        targets = (self._arm_targets[:, :6] + step).clamp(self._arm_lower, self._arm_upper)
+        self._arm_targets[:, :6] = targets.clamp(measured - self._joint_lead, measured + self._joint_lead)
         self._arm_targets[:, 6] = 0.0  # the jaw stays closed

@@ -11,14 +11,28 @@ whole-body policy of Faster (`mdp/wbc_action.py`).
 
 | Task | Start | Success here | In the twin |
 |---|---|---:|---:|
-| `UW-Reach-Arm-Spot-v0` | target up to 3.4 m away | 98.4% | 4 of 4 |
-| `UW-Push-Box-Arm-Spot-v0` | box up to 2 m from the goal | 99.6% | 24 of 24 |
-| `UW-Tire-Arm-Spot-v0` | flat on the floor | 98.7% | 24 of 24, at 15.3 kg 19 of 24 |
-| | upright | 95.4% | 15 of 24, at 15.3 kg 12 of 24 |
+| `UW-Reach-Arm-Spot-v0` | target up to 3.4 m away | 94.8% | 4 of 4 |
+| `UW-Push-Box-Arm-Spot-v0` | robot 2 to 4 m from the box, box up to 2 m from the goal | 99.2% | 24 of 24 |
+| `UW-Tire-Arm-Spot-v0` | flat on the floor | 99.3% | 23 of 24, at 15.3 kg 23 of 24 |
+| | upright | 94.6% | 15 of 24, at 15.3 kg 18 of 24 |
 | `UW-NIST-Rod-Arm-Spot-v0` | | postponed | not run |
 
+The box must end within 15 cm and 15 degrees of its goal: the red arrow on the box points like the green one on the floor.
 The twin's tire weighs 6.5 kg unless noted. The tire task ends the episode at the hip angle where spot-wbc freezes the
-robot; the policy trained 1,000 updates without that limit and 300 with it.
+robot.
+
+## Arm limits
+
+The controller enforces them, here and in spot-wbc, because a policy uses whatever a reward only discourages.
+
+| | Limit |
+|---|---|
+| Commanded torque | 60% of the Spot Arm manual: 54 Nm at the shoulder and elbow, 14 Nm at the wrist |
+| Elbow | bent by at least 30 degrees |
+| Other joints | 10 degrees inside their range, 20 for the shoulder pitch, which sags |
+| Gripper goal | at most 10 cm and 0.5 rad per axis ahead of the hand |
+
+Contact can still exceed the torque limit. The tire policy holds the wrist pitch near it about half of the time.
 
 ## Starts
 
@@ -34,7 +48,7 @@ solves about half of the time.
 | `near` | put the hand in the hole |
 | `anywhere` | walk there: the real task |
 
-The box needs only `behind`, `around` and `anywhere`. All starts settle for 2 s with the controller holding still. The bank
+The box needs only `behind`, `turn` (at the goal, wrong heading), `around` and `anywhere`. All starts settle for 2 s with the controller holding still. The bank
 is built at every launch and is not saved.
 
 ## What we change from UWLab

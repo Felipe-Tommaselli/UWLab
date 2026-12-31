@@ -50,9 +50,11 @@ def object_friction(mu_range: tuple[float, float]) -> EventTerm:
     )
 
 
-def object_reset(xy: float, z: tuple[float, float], roll: tuple[float, float] = (0.0, 0.0)) -> EventTerm:
+def object_reset(
+    xy: float, z: tuple[float, float], roll: tuple[float, float] = (0.0, 0.0), yaw: float = math.pi
+) -> EventTerm:
     """Drop the object anywhere in a square around the goal."""
-    pose = {"x": (-xy, xy), "y": (-xy, xy), "z": z, "roll": roll, "yaw": (-math.pi, math.pi)}
+    pose = {"x": (-xy, xy), "y": (-xy, xy), "z": z, "roll": roll, "yaw": (-yaw, yaw)}
     return EventTerm(
         func=base_mdp.reset_root_state_uniform,
         mode="reset",

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import math
 import torch
 from typing import TYPE_CHECKING
 
@@ -19,7 +20,8 @@ if TYPE_CHECKING:
 class object_at_goal(ManagerTermBase):
     """Terminate when an object has rested near the goal, which is the environment origin, for a while.
 
-    With a level axis, that axis of the object must also be horizontal within the tilt (rad).
+    With a level axis, that axis of the object must also be horizontal within the tilt (rad). With a largest turn (rad),
+    the x axis of the object must also point along the x axis of the environment.
     """
 
     def __init__(self, cfg: TerminationTermCfg, env: ManagerBasedRLEnv):
@@ -38,6 +40,7 @@ class object_at_goal(ManagerTermBase):
         hold_s: float,
         level_axis: int | None = None,
         max_tilt: float = 0.2,
+        max_turn: float | None = None,
     ) -> torch.Tensor:
         data = env.scene[asset_cfg.name].data
         offset = data.root_pos_w.torch - env.scene.env_origins
@@ -45,6 +48,8 @@ class object_at_goal(ManagerTermBase):
         there &= torch.linalg.norm(data.root_lin_vel_w.torch, dim=1) < speed
         if level_axis is not None:
             there &= asset_axis_w(env, asset_cfg, level_axis)[:, 2].abs() < max_tilt
+        if max_turn is not None:
+            there &= asset_axis_w(env, asset_cfg, 0)[:, 0] > math.cos(max_turn)
         self.steps = torch.where(there, self.steps + 1, 0)
         return there & (self.steps * env.step_dt >= hold_s - 1e-6)
 

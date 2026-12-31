@@ -75,7 +75,8 @@ SPOT_WBC_CFG.actuators["spot_arm"] = ImplicitActuatorCfg(
     },
     damping={"arm0_(sh0|el0)": 10.2, "arm0_sh1": 15.3, "arm0_(el1|wr0|wr1)": 2.04, "arm0_f1x": 0.32},
     armature={"arm0_(sh0|sh1|el0|el1|wr0|wr1)": 0.01, "arm0_f1x": 0.001},
-    joint_effort_limit={"arm0_(sh0|el0)": 90.9, "arm0_sh1": 181.8, "arm0_(el1|wr0|wr1)": 30.3, "arm0_f1x": 15.32},
+    # torque limits of the Spot Arm manual
+    joint_effort_limit={"arm0_(sh0|sh1|el0)": 90.0, "arm0_(el1|wr0|wr1)": 23.0, "arm0_f1x": 11.0},
 )
 
 
