@@ -55,6 +55,9 @@ class WholeBodyActionCfg(ActionTermCfg):
     smoothing: float = 0.0
     """Share of the last command kept by the next one, so that independent noise on the actions adds up to motion."""
 
+    max_delay: int = 0
+    """Most controller steps by which a command arrives late, drawn for every command."""
+
     warmup_s: float = 0.0
     """Time after a reset in which the actions are ignored while the controller's memory fills."""
 
@@ -111,6 +114,8 @@ class WholeBodyAction(ActionTerm):
         self._body_command = self._body_home.repeat(self.num_envs, 1)
         self._raw_actions = torch.zeros(self.num_envs, self.action_dim, device=self.device)
         self._processed_actions = torch.zeros_like(self._raw_actions)
+        self._new_actions = torch.zeros_like(self._raw_actions)
+        self._delay = torch.zeros(self.num_envs, 1, dtype=torch.long, device=self.device)
         self.smoothed_actions = torch.zeros_like(self._raw_actions)
         self._targets = torch.zeros(self.num_envs, len(self._joint_ids), device=self.device)
         self.ee_goal = torch.zeros(self.num_envs, 3, device=self.device)
@@ -196,6 +201,7 @@ class WholeBodyAction(ActionTerm):
             self._counter == self._env.cfg.decimation
         ), "The physics backend skipped controller steps; set sim.use_newton_actuators=False."
         self._counter = 0
+        self._delay.random_(self.cfg.max_delay + 1)
         self._raw_actions[:] = actions
         # an ignored action must not reach the last action observation nor the action penalties
         self._env.action_manager.action[self.ignores_actions] = 0.0
@@ -206,16 +212,18 @@ class WholeBodyAction(ActionTerm):
         self.smoothed_actions = actions = actions.clamp(-1.0, 1.0)
         velocity = actions[:, :3] * self._velocity_scale
         moving = torch.linalg.norm(velocity, dim=1, keepdim=True) >= self.cfg.velocity_deadband
-        self._processed_actions[:, :3] = velocity * moving
-        self._processed_actions[:, 3:6] = actions[:, 3:6] * self.cfg.max_ee_speed
+        self._new_actions[:, :3] = velocity * moving
+        self._new_actions[:, 3:6] = actions[:, 3:6] * self.cfg.max_ee_speed
         if self.cfg.max_ee_turn_rate:
-            self._processed_actions[:, 6:9] = actions[:, 6:9] * self.cfg.max_ee_turn_rate
+            self._new_actions[:, 6:9] = actions[:, 6:9] * self.cfg.max_ee_turn_rate
         if any(self.cfg.max_body_posture):
-            self._processed_actions[:, -3:] = actions[:, -3:] * self._body_scale
-            self._body_command = self._body_home + self._processed_actions[:, -3:]
+            self._new_actions[:, -3:] = actions[:, -3:] * self._body_scale
+            self._body_command = self._body_home + self._new_actions[:, -3:]
 
     def apply_actions(self):
         if self._counter % self.cfg.controller_decimation == 0:
+            arrived = self._counter // self.cfg.controller_decimation >= self._delay
+            self._processed_actions = torch.where(arrived, self._new_actions, self._processed_actions)
             self._run_controller()
         self._counter += 1
         self._asset.set_joint_position_target_index(target=self._targets, joint_ids=self._joint_ids)

@@ -17,6 +17,7 @@ from isaaclab.managers import RewardTermCfg as RewTerm
 from isaaclab.managers import SceneEntityCfg
 from isaaclab.managers import TerminationTermCfg as DoneTerm
 from isaaclab.utils import configclass
+from isaaclab.utils.noise import GaussianNoiseCfg, NoiseModelWithAdditiveBiasCfg, UniformNoiseCfg
 
 from uwlab_tasks.manager_based.manipulation.newton_safety import solver_blowup
 from uwlab_tasks.manager_based.manipulation.nist import mdp as nist_mdp
@@ -141,9 +142,17 @@ class ActionsCfg:
         max_ee_speed=0.6,
         max_ee_turn_rate=1.5,
         smoothing=0.8,
+        max_delay=3,  # 60 ms for the motion capture, the network and the policy
         ee_lower=(0.50, -0.45, -0.50),
         ee_upper=(0.90, 0.45, 0.55),
         ee_home=None,
+    )
+
+
+def mocap(std: float, bias: float) -> NoiseModelWithAdditiveBiasCfg:
+    """Jitter of the motion capture, plus an error in the placement of the markers that stays for the episode."""
+    return NoiseModelWithAdditiveBiasCfg(
+        noise_cfg=GaussianNoiseCfg(std=std), bias_noise_cfg=UniformNoiseCfg(n_min=-bias, n_max=bias)
     )
 
 
@@ -158,12 +167,18 @@ class ObservationsCfg:
         base_lin_vel = ObsTerm(func=mdp.base_link_lin_vel)
         base_ang_vel = ObsTerm(func=mdp.base_ang_vel)
         projected_gravity = ObsTerm(func=mdp.projected_gravity)
-        goal_position = ObsTerm(func=mdp.goal_position, params={"action_name": "wbc"})
+        goal_position = ObsTerm(func=mdp.goal_position, params={"action_name": "wbc"}, noise=mocap(0.002, 0.01))
         object_position = ObsTerm(
-            func=mdp.asset_position, params={"action_name": "wbc", "asset_cfg": SceneEntityCfg("object")}
+            func=mdp.asset_position,
+            params={"action_name": "wbc", "asset_cfg": SceneEntityCfg("object")},
+            noise=mocap(0.002, 0.01),
         )
-        object_axis = ObsTerm(func=mdp.asset_axis, params={"asset_cfg": SceneEntityCfg("object"), "axis": 0})
-        object_velocity = ObsTerm(func=mdp.asset_velocity, params={"asset_cfg": SceneEntityCfg("object")})
+        object_axis = ObsTerm(
+            func=mdp.asset_axis, params={"asset_cfg": SceneEntityCfg("object"), "axis": 0}, noise=mocap(0.005, 0.02)
+        )
+        object_velocity = ObsTerm(
+            func=mdp.asset_velocity, params={"asset_cfg": SceneEntityCfg("object")}, noise=mocap(0.05, 0.0)
+        )
         last_action = ObsTerm(func=mdp.last_action)
         smoothed_action = ObsTerm(func=mdp.smoothed_action, params={"action_name": "wbc"})
 
@@ -228,6 +243,8 @@ class SpotSGSEnvCfg(SpotReachEnvCfg):
     def __post_init__(self):
         super().__post_init__()
         self.episode_length_s = 15.0
+        # the critic keeps the exact poses
+        self.observations.policy.enable_corruption = True
         self.scene.robot.init_state.joint_pos = {**STAND, **ARM_READY}
         # a solver blow-up is finite but enormous for a step before it is caught
         for group in (self.observations.policy, self.observations.critic):

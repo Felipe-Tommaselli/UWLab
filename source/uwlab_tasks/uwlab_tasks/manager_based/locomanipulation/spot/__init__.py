@@ -32,7 +32,7 @@ gym.register(
 )
 
 for _task, _module, _config, _agent in (
-    ("Push-Box", "push_env_cfg", "SpotPushEnvCfg", "SpotSGSPPORunnerCfg"),
+    ("Push-Box", "push_env_cfg", "SpotPushEnvCfg", "SpotPushPPORunnerCfg"),
     ("Tire", "tire_env_cfg", "SpotTireEnvCfg", "SpotSGSPPORunnerCfg"),
     ("NIST-Rod", "nist_env_cfg", "SpotNISTRodEnvCfg", "SpotNISTPPORunnerCfg"),
 ):
